@@ -5,14 +5,17 @@ import { useSearchParams } from "next/navigation";
 import { NewBillForm } from "@/components/NewBillForm";
 import { AllBillsList } from "@/components/AllBillsList";
 import { ExpensesView } from "@/components/ExpensesView";
+import { PnlView } from "@/components/PnlView";
 
-type View = "new" | "all" | "expenses";
+type View = "new" | "all" | "expenses" | "pnl";
 
 function BillsContent() {
   const searchParams = useSearchParams();
   const requestedView = searchParams.get("view");
   const initialView: View =
-    requestedView === "all" ? "all" : requestedView === "expenses" ? "expenses" : "new";
+    requestedView === "all" || requestedView === "expenses" || requestedView === "pnl"
+      ? requestedView
+      : "new";
   const [view, setView] = useState<View>(initialView);
 
   return (
@@ -46,9 +49,25 @@ function BillsContent() {
         >
           Expenses
         </button>
+        <button
+          onClick={() => setView("pnl")}
+          className={`flex-1 py-2 text-sm font-medium ${
+            view === "pnl" ? "bg-sage text-cream" : "bg-white text-sage"
+          }`}
+        >
+          P&amp;L
+        </button>
       </div>
 
-      {view === "new" ? <NewBillForm /> : view === "all" ? <AllBillsList /> : <ExpensesView />}
+      {view === "new" ? (
+        <NewBillForm />
+      ) : view === "all" ? (
+        <AllBillsList />
+      ) : view === "expenses" ? (
+        <ExpensesView />
+      ) : (
+        <PnlView />
+      )}
     </div>
   );
 }

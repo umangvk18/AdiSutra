@@ -373,6 +373,7 @@ async function createBillImpl(
         amount: draft.amount,
         notes: "",
         bill_number: billNumber,
+        category: "Saree Work" as const,
       }))
   );
 

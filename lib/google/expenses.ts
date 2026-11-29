@@ -1,18 +1,26 @@
 import "server-only";
-import { readSheet, appendRowsWithGeneratedIds } from "./sheets";
+import { readSheet, appendRowsWithGeneratedIds, updateRowByKey } from "./sheets";
 import { SHEET } from "./config";
-import type { Expense } from "../types";
+import { EXPENSE_CATEGORIES, type Expense, type ExpenseCategory } from "../types";
 
-export type { Expense };
+export type { Expense, ExpenseCategory };
+
+export function isExpenseCategory(value: unknown): value is ExpenseCategory {
+  return typeof value === "string" && (EXPENSE_CATEGORIES as readonly string[]).includes(value);
+}
 
 function parseExpense(row: Record<string, string>): Expense {
+  const bill_number = row.bill_number ?? "";
   return {
     expense_id: row.expense_id,
     date: row.date,
     name: row.name,
     amount: Number(row.amount) || 0,
     notes: row.notes ?? "",
-    bill_number: row.bill_number ?? "",
+    bill_number,
+    // Rows from before categories existed: a cost tied to a bill was always a
+    // Fall Pico-style saree cost; anything else is "Other" until re-tagged.
+    category: isExpenseCategory(row.category) ? row.category : bill_number ? "Saree Work" : "Other",
   };
 }
 
@@ -31,6 +39,7 @@ export type NewExpenseInput = {
   name: string;
   amount: number;
   notes: string;
+  category: ExpenseCategory;
   bill_number?: string;
 };
 
@@ -49,6 +58,7 @@ export async function createExpenses(inputs: NewExpenseInput[]): Promise<Expense
         amount: input.amount,
         notes: input.notes.trim(),
         bill_number: input.bill_number ?? "",
+        category: input.category,
       })),
     inputs.length
   );
@@ -58,6 +68,12 @@ export async function createExpenses(inputs: NewExpenseInput[]): Promise<Expense
 export async function createExpense(input: NewExpenseInput): Promise<Expense> {
   const [expense] = await createExpenses([input]);
   return expense;
+}
+
+/** Re-tags an expense's category (e.g. old untagged "Other" rows). */
+export async function setExpenseCategory(expenseId: string, category: ExpenseCategory): Promise<void> {
+  const ok = await updateRowByKey(SHEET.Expenses, "expense_id", expenseId, { category });
+  if (!ok) throw new Error(`Expense ${expenseId} not found`);
 }
 
 export async function getMonthExpenseTotal(): Promise<number> {

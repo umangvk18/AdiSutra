@@ -70,7 +70,9 @@ export const HEADERS: Record<SheetName, readonly string[]> = {
   [SHEET.Attributes]: ["attribute_type", "value"],
   // bill_number is optional -- blank for general/standalone expenses,
   // populated for a Fall Pico/freight-style cost tied to one specific bill.
-  [SHEET.Expenses]: ["expense_id", "date", "name", "amount", "notes", "bill_number"],
+  // category is one of EXPENSE_CATEGORIES (lib/types.ts). Rows from before
+  // categories existed have it blank -- see parseExpense for how they're read.
+  [SHEET.Expenses]: ["expense_id", "date", "name", "amount", "notes", "bill_number", "category"],
   // A vendor's bill for a batch of sarees. purchase_id is OUR number
   // (AS-P0001...); vendor_bill_no is whatever is printed on their bill.
   // bill_total is the bill's grand total; extra_charges is the part of it

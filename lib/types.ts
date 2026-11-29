@@ -116,6 +116,15 @@ export type HomeSummary = {
   pendingBills: PendingBillSummary[];
 };
 
+export const EXPENSE_CATEGORIES = [
+  "Saree Work", // Fall Pico, blouse stitching... -- costs on a specific saree/bill
+  "Travel",
+  "Stay",
+  "Instagram Ads",
+  "Other",
+] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
 export type Expense = {
   expense_id: string;
   date: string;
@@ -123,4 +132,25 @@ export type Expense = {
   amount: number;
   notes: string;
   bill_number: string;
+  category: ExpenseCategory;
+};
+
+export type PnlLine = { label: string; amount: number };
+
+/** Profit & loss for a date range. All amounts in rupees. */
+export type PnlReport = {
+  from: string;
+  to: string;
+  billCount: number;
+  sareesSold: number;
+  grossSales: number; // full selling prices of everything sold
+  discounts: number;
+  netSales: number; // what customers were actually charged
+  costOfSarees: number;
+  grossProfit: number;
+  expenses: PnlLine[]; // one line per category, plus purchase extra charges
+  totalExpenses: number;
+  netProfit: number;
+  uncollected: number; // part of netSales still due from customers
+  sareesMissingCost: number; // sold sarees with no cost price recorded
 };

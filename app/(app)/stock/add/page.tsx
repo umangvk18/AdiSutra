@@ -8,6 +8,16 @@ import type { AttributesByType, PurchaseDetail } from "@/lib/types";
 import { compressImageFile } from "@/lib/clientImage";
 import { loadCached, apiSend } from "@/lib/clientCache";
 
+const MARKUP_KEY = "adisutra:markup";
+
+/** Cost + markup%, rounded to the rupee. Empty if either is missing. */
+function priceFromMarkup(cost: string, markupPct: string): string {
+  const c = Number(cost);
+  const m = Number(markupPct);
+  if (!cost || !markupPct || !(c > 0) || !Number.isFinite(m)) return "";
+  return String(Math.round(c * (1 + m / 100)));
+}
+
 function today() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -41,6 +51,14 @@ function AddSareeForm() {
   const [color, setColor] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [sellingPrice, setSellingPrice] = useState("");
+  // Markup % -> suggested selling price. Remembered between sarees and visits.
+  const [markup, setMarkup] = useState(() => {
+    try {
+      return localStorage.getItem(MARKUP_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [dateReceived, setDateReceived] = useState(today());
 
   const [submitting, setSubmitting] = useState(false);
@@ -274,22 +292,54 @@ function AddSareeForm() {
               type="number"
               inputMode="decimal"
               value={costPrice}
-              onChange={(e) => setCostPrice(e.target.value)}
+              onChange={(e) => {
+                setCostPrice(e.target.value);
+                const suggested = priceFromMarkup(e.target.value, markup);
+                if (suggested) setSellingPrice(suggested);
+              }}
               placeholder="₹"
               className={inputClass}
             />
           </div>
-          <div className="flex flex-1 flex-col gap-1">
-            <label className="text-sm font-medium text-sage-dark/80">Selling Price</label>
+          <div className="flex w-28 flex-col gap-1">
+            <label className="text-sm font-medium text-sage-dark/80">Markup %</label>
             <input
               type="number"
               inputMode="decimal"
-              value={sellingPrice}
-              onChange={(e) => setSellingPrice(e.target.value)}
-              placeholder="₹"
+              value={markup}
+              onChange={(e) => {
+                setMarkup(e.target.value);
+                try {
+                  localStorage.setItem(MARKUP_KEY, e.target.value);
+                } catch {
+                  // ignore
+                }
+                const suggested = priceFromMarkup(costPrice, e.target.value);
+                if (suggested) setSellingPrice(suggested);
+              }}
+              placeholder="e.g. 20"
               className={inputClass}
             />
           </div>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-medium text-sage-dark/80">Selling Price</label>
+          <input
+            type="number"
+            inputMode="decimal"
+            value={sellingPrice}
+            onChange={(e) => setSellingPrice(e.target.value)}
+            placeholder="₹"
+            className={inputClass}
+          />
+          {Number(costPrice) > 0 && Number(sellingPrice) > 0 && (
+            <p className="text-xs text-sage-dark/60">
+              {priceFromMarkup(costPrice, markup) === sellingPrice
+                ? `Cost + ${markup}% markup -- edit if you want a rounder price`
+                : `Actual markup: ${(((Number(sellingPrice) - Number(costPrice)) / Number(costPrice)) * 100).toFixed(1)}% · profit ₹${Number(sellingPrice) - Number(costPrice)}`}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-col gap-1">
