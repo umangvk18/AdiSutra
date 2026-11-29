@@ -23,6 +23,7 @@ const SHEET_NAMES = [
   "Bill_Items",
   "Attributes",
   "Expenses",
+  "Purchases",
 ] as const;
 
 const HEADERS: Record<(typeof SHEET_NAMES)[number], string[]> = {
@@ -40,6 +41,7 @@ const HEADERS: Record<(typeof SHEET_NAMES)[number], string[]> = {
     "status",
     "date_sold",
     "bill_number",
+    "purchase_id",
   ],
   Customers: ["customer_id", "name", "phone", "first_name", "last_name"],
   Bills: [
@@ -58,6 +60,18 @@ const HEADERS: Record<(typeof SHEET_NAMES)[number], string[]> = {
   Bill_Items: ["bill_item_id", "bill_number", "saree_code", "price_at_sale", "item_status"],
   Attributes: ["attribute_type", "value"],
   Expenses: ["expense_id", "date", "name", "amount", "notes", "bill_number"],
+  Purchases: [
+    "purchase_id",
+    "date",
+    "vendor",
+    "region",
+    "vendor_bill_no",
+    "bill_total",
+    "extra_charges",
+    "saree_count",
+    "bill_file_url",
+    "notes",
+  ],
 };
 
 const ATTRIBUTE_SEED: { attribute_type: string; value: string }[] = [
@@ -116,7 +130,7 @@ async function main() {
       },
     });
   } else {
-    console.log("All 5 tabs already exist.");
+    console.log(`All ${SHEET_NAMES.length} tabs already exist.`);
   }
 
   for (const name of SHEET_NAMES) {

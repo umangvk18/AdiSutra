@@ -3,6 +3,7 @@ import { isAuthenticated } from "@/lib/session";
 import { withRequestFreshness } from "@/lib/google/sheets";
 import { listInventory, createSaree, type InventoryFilters, type SareeStatus } from "@/lib/google/inventory";
 import { uploadSareePhoto } from "@/lib/google/drive";
+import { getPurchase } from "@/lib/google/purchases";
 
 export async function GET(request: Request) {
   if (!(await isAuthenticated())) {
@@ -42,6 +43,7 @@ export async function POST(request: Request) {
   const cost_price = Number(form.get("cost_price"));
   const selling_price = Number(form.get("selling_price"));
   const date_received = String(form.get("date_received") ?? "").trim();
+  const purchase_id = String(form.get("purchase_id") ?? "").trim();
 
   if (
     !region ||
@@ -54,6 +56,10 @@ export async function POST(request: Request) {
     !Number.isFinite(selling_price)
   ) {
     return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400 });
+  }
+
+  if (purchase_id && !(await getPurchase(purchase_id))) {
+    return NextResponse.json({ error: `Purchase ${purchase_id} not found` }, { status: 400 });
   }
 
   try {
@@ -70,6 +76,7 @@ export async function POST(request: Request) {
       cost_price,
       selling_price,
       date_received,
+      purchase_id,
     });
 
     return NextResponse.json({ saree }, { status: 201 });

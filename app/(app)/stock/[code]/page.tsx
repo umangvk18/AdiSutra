@@ -71,8 +71,28 @@ export default function SareeDetailPage() {
           {row("Cost Price", `₹${saree.cost_price}`)}
           {row("Selling Price", `₹${saree.selling_price}`)}
           {row("Date Received", saree.date_received)}
+          <div className="flex justify-between border-b border-gold/15 py-2 text-sm">
+            <span className="text-sage-dark/60">Purchase</span>
+            {saree.purchase_id ? (
+              <Link
+                href={`/stock/purchases/${saree.purchase_id}`}
+                className="font-medium text-sage underline"
+              >
+                {saree.purchase_id} →
+              </Link>
+            ) : (
+              <span className="font-medium text-sage-dark/40">Not linked</span>
+            )}
+          </div>
           {saree.status === "Sold" && row("Date Sold", saree.date_sold)}
-          {saree.status === "Sold" && row("Bill Number", saree.bill_number)}
+          {saree.status === "Sold" && (
+            <div className="flex justify-between border-b border-gold/15 py-2 text-sm">
+              <span className="text-sage-dark/60">Sold on Bill</span>
+              <Link href={`/bills/${saree.bill_number}`} className="font-medium text-sage underline">
+                {saree.bill_number} →
+              </Link>
+            </div>
+          )}
         </div>
 
         <Link

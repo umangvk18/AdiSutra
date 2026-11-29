@@ -58,13 +58,22 @@ export async function GET(
     fileRes.data as unknown as Readable
   ) as ReadableStream<Uint8Array>;
 
+  // Newer googleapis returns a fetch-style Headers object (needs .get());
+  // older versions a plain object. Purchase bills can be PDFs, so this matters.
+  const headers = fileRes.headers as unknown as
+    | { get?: (name: string) => string | null }
+    | Record<string, string>
+    | undefined;
   const contentType =
-    (fileRes.headers as Record<string, string> | undefined)?.["content-type"] ??
-    "image/jpeg";
+    (typeof headers?.get === "function"
+      ? headers.get("content-type")
+      : (headers as Record<string, string> | undefined)?.["content-type"]) ?? "image/jpeg";
 
   return new Response(webStream, {
     headers: {
       "Content-Type": contentType,
+      // Show PDFs in the browser rather than forcing a download.
+      "Content-Disposition": "inline",
       "Cache-Control": CACHE_HEADER,
     },
   });

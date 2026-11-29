@@ -18,6 +18,32 @@ export type Saree = {
   status: SareeStatus;
   date_sold: string;
   bill_number: string;
+  purchase_id: string;
+};
+
+/** A vendor's bill for a batch of sarees (see SHEET.Purchases). */
+export type Purchase = {
+  purchase_id: string;
+  date: string;
+  vendor: string;
+  region: string;
+  vendor_bill_no: string;
+  bill_total: number;
+  extra_charges: number;
+  saree_count: number;
+  bill_file_url: string;
+  notes: string;
+};
+
+/** A purchase plus live progress, computed from the sarees linked to it. */
+export type PurchaseSummary = Purchase & {
+  sarees_added: number;
+  cost_added: number;
+};
+
+export type PurchaseDetail = {
+  purchase: PurchaseSummary;
+  sarees: Saree[];
 };
 
 export type AttributesByType = Record<string, string[]>;

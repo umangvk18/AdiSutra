@@ -19,6 +19,7 @@ export const SHEET = {
   BillItems: "Bill_Items",
   Attributes: "Attributes",
   Expenses: "Expenses",
+  Purchases: "Purchases",
 } as const;
 
 export type SheetName = (typeof SHEET)[keyof typeof SHEET];
@@ -38,6 +39,9 @@ export const HEADERS: Record<SheetName, readonly string[]> = {
     "status",
     "date_sold",
     "bill_number",
+    // Our own purchase number (AS-P0001...) this saree came in on -- blank
+    // for sarees added before purchases existed.
+    "purchase_id",
   ],
   // "name" is a legacy column, kept for older rows and for at-a-glance
   // readability in the sheet -- first_name/last_name are the source of
@@ -67,6 +71,22 @@ export const HEADERS: Record<SheetName, readonly string[]> = {
   // bill_number is optional -- blank for general/standalone expenses,
   // populated for a Fall Pico/freight-style cost tied to one specific bill.
   [SHEET.Expenses]: ["expense_id", "date", "name", "amount", "notes", "bill_number"],
+  // A vendor's bill for a batch of sarees. purchase_id is OUR number
+  // (AS-P0001...); vendor_bill_no is whatever is printed on their bill.
+  // bill_total is the bill's grand total; extra_charges is the part of it
+  // that isn't any one saree (GST, transport, packing...).
+  [SHEET.Purchases]: [
+    "purchase_id",
+    "date",
+    "vendor",
+    "region",
+    "vendor_bill_no",
+    "bill_total",
+    "extra_charges",
+    "saree_count",
+    "bill_file_url",
+    "notes",
+  ],
 };
 
 export const ATTRIBUTE_SEED: { attribute_type: string; value: string }[] = [

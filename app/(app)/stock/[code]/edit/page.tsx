@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AttributeSelect } from "@/components/AttributeSelect";
-import type { AttributesByType, Saree } from "@/lib/types";
+import type { AttributesByType, PurchaseSummary, Saree } from "@/lib/types";
 import { compressImageFile } from "@/lib/clientImage";
 import { photoProxySrc } from "@/lib/photoUrl";
 import { loadCached, getFresh, apiSend } from "@/lib/clientCache";
@@ -27,14 +27,23 @@ export default function EditSareePage() {
   const [costPrice, setCostPrice] = useState("");
   const [sellingPrice, setSellingPrice] = useState("");
   const [dateReceived, setDateReceived] = useState("");
+  const [purchaseId, setPurchaseId] = useState("");
+  const [purchases, setPurchases] = useState<PurchaseSummary[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    return loadCached<{ attributes: AttributesByType }>("/api/attributes", (d) =>
+    const stopAttributes = loadCached<{ attributes: AttributesByType }>("/api/attributes", (d) =>
       setAttributes(d?.attributes ?? {})
     );
+    const stopPurchases = loadCached<{ purchases: PurchaseSummary[] }>("/api/purchases", (d) =>
+      setPurchases(d?.purchases ?? [])
+    );
+    return () => {
+      stopAttributes();
+      stopPurchases();
+    };
   }, []);
 
   useEffect(() => {
@@ -53,6 +62,7 @@ export default function EditSareePage() {
           setCostPrice(String(s.cost_price));
           setSellingPrice(String(s.selling_price));
           setDateReceived(s.date_received);
+          setPurchaseId(s.purchase_id ?? "");
           setPhotoPreview(photoProxySrc(s.photo_url));
         }
       });
@@ -114,6 +124,7 @@ export default function EditSareePage() {
       form.set("cost_price", costPrice);
       form.set("selling_price", sellingPrice);
       form.set("date_received", dateReceived);
+      form.set("purchase_id", purchaseId);
       if (saree) {
         // What this phone loaded -- the server refuses the save if someone
         // else changed the saree since.
@@ -129,6 +140,7 @@ export default function EditSareePage() {
             cost_price: saree.cost_price,
             selling_price: saree.selling_price,
             date_received: saree.date_received,
+            purchase_id: saree.purchase_id ?? "",
           })
         );
       }
@@ -224,6 +236,26 @@ export default function EditSareePage() {
           onChange={setVendor}
           onAddNew={(v) => addAttribute("Vendor", v)}
         />
+
+        <div className="flex flex-col gap-1">
+          <label className="text-sm font-medium text-sage-dark/80">Purchase (vendor bill)</label>
+          <select
+            value={purchaseId}
+            onChange={(e) => setPurchaseId(e.target.value)}
+            className="w-full rounded-xl border-2 border-gold/30 bg-white px-4 py-3 text-base text-sage-dark outline-none focus:border-sage"
+          >
+            <option value="">Not linked</option>
+            {/* Keep the current link selectable even if the list hasn't loaded yet. */}
+            {purchaseId && !purchases.some((p) => p.purchase_id === purchaseId) && (
+              <option value={purchaseId}>{purchaseId}</option>
+            )}
+            {purchases.map((p) => (
+              <option key={p.purchase_id} value={p.purchase_id}>
+                {p.purchase_id} · {p.vendor} · {p.date} ({p.sarees_added}/{p.saree_count})
+              </option>
+            ))}
+          </select>
+        </div>
 
         <div className="flex flex-col gap-1">
           <label className="text-sm font-medium text-sage-dark/80">Color</label>

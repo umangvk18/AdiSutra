@@ -20,6 +20,7 @@ function parseSaree(row: Record<string, string>): Saree {
     status: row.status === "Sold" ? "Sold" : "In Stock",
     date_sold: row.date_sold,
     bill_number: row.bill_number,
+    purchase_id: row.purchase_id ?? "",
   };
 }
 
@@ -62,6 +63,7 @@ export type NewSareeInput = {
   cost_price: number;
   selling_price: number;
   date_received: string;
+  purchase_id?: string;
 };
 
 export async function createSaree(input: NewSareeInput): Promise<Saree> {
@@ -84,6 +86,7 @@ export async function createSaree(input: NewSareeInput): Promise<Saree> {
       status: "In Stock",
       date_sold: "",
       bill_number: "",
+      purchase_id: input.purchase_id ?? "",
     })
   );
   return parseSaree(row as unknown as Record<string, string>);
@@ -117,6 +120,7 @@ export type UpdateSareeInput = {
   cost_price: number;
   selling_price: number;
   date_received: string;
+  purchase_id: string;
 };
 
 /**
@@ -138,6 +142,7 @@ const EDITABLE_FIELDS = [
   "cost_price",
   "selling_price",
   "date_received",
+  "purchase_id",
 ] as const satisfies readonly (keyof UpdateSareeInput)[];
 
 /**

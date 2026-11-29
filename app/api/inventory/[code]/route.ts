@@ -3,6 +3,7 @@ import { isAuthenticated } from "@/lib/session";
 import { getSareeByCode, updateSaree, ConflictError, type UpdateSareeInput } from "@/lib/google/inventory";
 import { withRequestFreshness } from "@/lib/google/sheets";
 import { uploadSareePhoto } from "@/lib/google/drive";
+import { getPurchase } from "@/lib/google/purchases";
 
 export async function GET(
   request: Request,
@@ -55,6 +56,11 @@ export async function PATCH(
   const cost_price = Number(form.get("cost_price"));
   const selling_price = Number(form.get("selling_price"));
   const date_received = String(form.get("date_received") ?? "").trim();
+  // Only changed when the form sends it, so an older app version can't
+  // accidentally unlink a saree from its purchase.
+  const purchase_id = form.has("purchase_id")
+    ? String(form.get("purchase_id") ?? "").trim()
+    : existing.purchase_id;
 
   if (
     !region ||
@@ -67,6 +73,10 @@ export async function PATCH(
     !Number.isFinite(selling_price)
   ) {
     return NextResponse.json({ error: "Missing or invalid fields" }, { status: 400 });
+  }
+
+  if (purchase_id && purchase_id !== existing.purchase_id && !(await getPurchase(purchase_id))) {
+    return NextResponse.json({ error: `Purchase ${purchase_id} not found` }, { status: 400 });
   }
 
   try {
@@ -86,6 +96,7 @@ export async function PATCH(
       cost_price,
       selling_price,
       date_received,
+      purchase_id,
     }, expected);
 
     return NextResponse.json({ saree });

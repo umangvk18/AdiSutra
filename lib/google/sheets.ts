@@ -91,13 +91,37 @@ function rowsToObjects(rows: string[][]): SheetRow[] {
 async function fetchSheets(names: SheetName[]): Promise<Map<SheetName, SheetRow[]>> {
   const startGen = new Map(names.map((n) => [n, cache.generation.get(n) ?? 0]));
   const sheets = getSheetsClient();
-  const res = await sheets.spreadsheets.values.batchGet({
-    spreadsheetId: getSpreadsheetId(),
-    ranges: names.map((n) => `${n}!A:Z`),
-  });
+  const spreadsheetId = getSpreadsheetId();
+  let valueRanges: { values?: unknown[][] | null }[];
+  try {
+    const res = await sheets.spreadsheets.values.batchGet({
+      spreadsheetId,
+      ranges: names.map((n) => `${n}!A:Z`),
+    });
+    valueRanges = res.data.valueRanges ?? [];
+  } catch (err) {
+    // One missing tab (e.g. a new feature's tab not created yet) fails the
+    // whole batch. Fall back to reading tabs one by one, treating only a
+    // missing tab as empty -- any other error is still raised.
+    if (!(err instanceof Error && /Unable to parse range/i.test(err.message))) throw err;
+    valueRanges = await Promise.all(
+      names.map(async (n) => {
+        try {
+          const r = await sheets.spreadsheets.values.get({ spreadsheetId, range: `${n}!A:Z` });
+          return r.data;
+        } catch (e) {
+          if (e instanceof Error && /Unable to parse range/i.test(e.message)) {
+            console.error(`Sheet tab "${n}" is missing -- treating it as empty`);
+            return { values: [] };
+          }
+          throw e;
+        }
+      })
+    );
+  }
   const result = new Map<SheetName, SheetRow[]>();
   const now = Date.now();
-  (res.data.valueRanges ?? []).forEach((vr, i) => {
+  valueRanges.forEach((vr, i) => {
     const name = names[i];
     const rows = rowsToObjects((vr.values ?? []) as string[][]);
     result.set(name, rows);

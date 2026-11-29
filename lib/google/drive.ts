@@ -19,8 +19,6 @@ export async function uploadSareePhoto(
   fileBuffer: Buffer,
   filename: string
 ): Promise<string> {
-  const folderId = getDriveFolderId();
-
   // sharp is loaded only here (not at module load), so a sharp problem on
   // the host can never take down routes that merely import this file. The
   // phone already resizes/re-encodes to JPEG before upload (lib/clientImage.ts),
@@ -37,15 +35,43 @@ export async function uploadSareePhoto(
     console.error("sharp unavailable, uploading photo uncompressed:", err);
   }
 
+  return uploadToDrive(compressed, filename, "image/jpeg", { public: true });
+}
+
+export const PURCHASE_BILL_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+
+/**
+ * Uploads a vendor's bill (phone photo or PDF) as-is. Unlike saree photos
+ * these are NOT shared publicly -- they stay private to the Drive owner
+ * (you can still open them from the sheet while signed in to Google), and
+ * the app shows them through the authenticated /api/photo proxy.
+ */
+export async function uploadPurchaseBill(
+  fileBuffer: Buffer,
+  filename: string,
+  mimeType: string
+): Promise<string> {
+  if (!PURCHASE_BILL_TYPES.includes(mimeType)) {
+    throw new Error("Bill must be a photo (JPEG/PNG) or a PDF");
+  }
+  return uploadToDrive(fileBuffer, filename, mimeType, { public: false });
+}
+
+async function uploadToDrive(
+  buffer: Buffer,
+  filename: string,
+  mimeType: string,
+  opts: { public: boolean }
+): Promise<string> {
   const drive = getDriveClient();
   const created = await drive.files.create({
     requestBody: {
       name: filename,
-      parents: [folderId],
+      parents: [getDriveFolderId()],
     },
     media: {
-      mimeType: "image/jpeg",
-      body: Readable.from(compressed),
+      mimeType,
+      body: Readable.from(buffer),
     },
     fields: "id",
   });
@@ -55,10 +81,12 @@ export async function uploadSareePhoto(
     throw new Error("Drive upload did not return a file id");
   }
 
-  await drive.permissions.create({
-    fileId,
-    requestBody: { role: "reader", type: "anyone" },
-  });
+  if (opts.public) {
+    await drive.permissions.create({
+      fileId,
+      requestBody: { role: "reader", type: "anyone" },
+    });
+  }
 
   return `https://drive.google.com/file/d/${fileId}/view`;
 }

@@ -79,8 +79,14 @@ export default function StockPage() {
 
   return (
     <div className="flex flex-1 flex-col pb-24">
-      <header className="p-4 pb-2">
+      <header className="flex items-center p-4 pb-2">
         <h1 className="font-serif text-2xl text-sage">Stock</h1>
+        <Link
+          href="/stock/purchases"
+          className="ml-auto rounded-full border border-gold/30 bg-white px-3 py-1.5 text-sm text-sage-dark"
+        >
+          🧾 Purchases
+        </Link>
       </header>
 
       <div className="px-4 pb-2">

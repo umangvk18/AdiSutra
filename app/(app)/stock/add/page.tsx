@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { AttributeSelect } from "@/components/AttributeSelect";
-import type { AttributesByType } from "@/lib/types";
+import type { AttributesByType, PurchaseDetail } from "@/lib/types";
 import { compressImageFile } from "@/lib/clientImage";
 import { loadCached, apiSend } from "@/lib/clientCache";
 
@@ -12,8 +13,22 @@ function today() {
 }
 
 export default function AddSareePage() {
+  // useSearchParams needs a Suspense boundary (see Next docs: use-search-params).
+  return (
+    <Suspense>
+      <AddSareeForm />
+    </Suspense>
+  );
+}
+
+function AddSareeForm() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Set when opened from a purchase ("+ Add Saree to this Purchase").
+  const purchaseId = useSearchParams().get("purchase") ?? "";
+  const [purchase, setPurchase] = useState<PurchaseDetail["purchase"] | null>(null);
+  const prefilled = useRef(false);
+  const [purchaseReload, setPurchaseReload] = useState(0);
 
   const [attributes, setAttributes] = useState<AttributesByType>({});
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -38,6 +53,22 @@ export default function AddSareePage() {
       setAttributes(d?.attributes ?? {})
     );
   }, []);
+
+  useEffect(() => {
+    if (!purchaseId) return;
+    return loadCached<PurchaseDetail>(`/api/purchases/${purchaseId}`, (d) => {
+      if (!d) return;
+      setPurchase(d.purchase);
+      // Fill vendor/region/date from the bill once -- never overwrite what
+      // the user has since changed.
+      if (!prefilled.current) {
+        prefilled.current = true;
+        setVendor(d.purchase.vendor);
+        setRegion(d.purchase.region);
+        setDateReceived(d.purchase.date);
+      }
+    });
+  }, [purchaseId, purchaseReload]);
 
   async function addAttribute(attribute_type: string, value: string) {
     const res = await apiSend("/api/attributes", {
@@ -98,6 +129,7 @@ export default function AddSareePage() {
       form.set("cost_price", costPrice);
       form.set("selling_price", sellingPrice);
       form.set("date_received", dateReceived);
+      if (purchaseId) form.set("purchase_id", purchaseId);
 
       const res = await apiSend("/api/inventory", { method: "POST", body: form });
       if (!res.ok) {
@@ -106,6 +138,7 @@ export default function AddSareePage() {
       }
       const data = await res.json();
       setSavedCode(data.saree.saree_code);
+      setPurchaseReload((k) => k + 1); // refresh the "x of n added" count
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -118,12 +151,17 @@ export default function AddSareePage() {
       <div className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
         <div className="text-5xl">🌸</div>
         <h1 className="font-serif text-2xl text-sage">Saved as {savedCode}</h1>
+        {purchaseId && (
+          <p className="-mt-3 text-sm text-sage-dark/70">Linked to purchase {purchaseId}</p>
+        )}
         <div className="flex gap-3">
           <button
-            onClick={() => router.push("/stock")}
+            onClick={() =>
+              router.push(purchaseId ? `/stock/purchases/${purchaseId}` : "/stock")
+            }
             className="rounded-xl bg-sage px-5 py-3 text-cream"
           >
-            Back to Stock
+            {purchaseId ? "Back to Purchase" : "Back to Stock"}
           </button>
           <button
             onClick={() => {
@@ -133,12 +171,12 @@ export default function AddSareePage() {
               setColor("");
               setCostPrice("");
               setSellingPrice("");
-              setDateReceived(today());
+              setDateReceived(purchase?.date ?? today());
               if (fileInputRef.current) fileInputRef.current.value = "";
             }}
             className="rounded-xl border-2 border-sage px-5 py-3 text-sage"
           >
-            Add Another
+            {purchaseId ? "Add Next Saree" : "Add Another"}
           </button>
         </div>
       </div>
@@ -153,6 +191,20 @@ export default function AddSareePage() {
       <header className="p-4 pb-2">
         <h1 className="font-serif text-2xl text-sage">Add Saree</h1>
       </header>
+
+      {purchaseId && (
+        <Link
+          href={`/stock/purchases/${purchaseId}`}
+          className="mx-4 mb-3 rounded-xl border border-sage/40 bg-sage/10 px-4 py-2 text-sm text-sage-dark"
+        >
+          Adding to <span className="font-semibold">{purchaseId}</span>
+          {purchase && (
+            <>
+              {" "}· {purchase.vendor} · {purchase.sarees_added} of {purchase.saree_count} added
+            </>
+          )}
+        </Link>
+      )}
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 px-4">
         <label className="flex flex-col items-center gap-2">
