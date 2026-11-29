@@ -3,48 +3,12 @@
 import { useEffect, useState } from "react";
 import type { PnlReport } from "@/lib/types";
 import { loadCached } from "@/lib/clientCache";
+import { PERIODS, periodRange, ymd, rupees, type PeriodKey } from "@/lib/periods";
 import { PastSalesEditor } from "@/components/PastSalesEditor";
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthName = (m: string) => MONTH_NAMES[Number(m.slice(5, 7)) - 1];
 
-type PeriodKey = "month" | "lastMonth" | "3months" | "fy" | "all" | "custom";
-
-function ymd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function periodRange(key: Exclude<PeriodKey, "custom">): { from: string; to: string } {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  switch (key) {
-    case "month":
-      return { from: ymd(new Date(y, m, 1)), to: ymd(now) };
-    case "lastMonth":
-      return { from: ymd(new Date(y, m - 1, 1)), to: ymd(new Date(y, m, 0)) };
-    case "3months":
-      return { from: ymd(new Date(y, m - 2, 1)), to: ymd(now) };
-    case "fy": {
-      // Indian financial year: 1 April - 31 March.
-      const startYear = m >= 3 ? y : y - 1;
-      return { from: ymd(new Date(startYear, 3, 1)), to: ymd(now) };
-    }
-    case "all":
-      return { from: "2000-01-01", to: ymd(now) };
-  }
-}
-
-const PERIODS: { key: PeriodKey; label: string }[] = [
-  { key: "month", label: "This Month" },
-  { key: "lastMonth", label: "Last Month" },
-  { key: "3months", label: "3 Months" },
-  { key: "fy", label: "This FY" },
-  { key: "all", label: "All Time" },
-  { key: "custom", label: "Custom" },
-];
-
-const rupees = (n: number) => `${n < 0 ? "-" : ""}₹${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
 const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "");
 
 export function PnlView() {

@@ -43,6 +43,8 @@ const HEADERS: Record<(typeof SHEET_NAMES)[number], string[]> = {
     "date_sold",
     "bill_number",
     "purchase_id",
+    "color_family",
+    "color_family_2",
   ],
   Customers: ["customer_id", "name", "phone", "first_name", "last_name"],
   Bills: [

@@ -19,6 +19,8 @@ export type Saree = {
   date_sold: string;
   bill_number: string;
   purchase_id: string;
+  color_family: string; // one of COLOR_FAMILIES, or "" if it couldn't be guessed
+  color_family_2: string; // optional second color (border/pallu), "" if none
 };
 
 /** A vendor's bill for a batch of sarees (see SHEET.Purchases). */
@@ -165,4 +167,60 @@ export type PnlReport = {
   sareesMissingCost: number; // sold sarees with no cost price recorded
   pastMonths: string[]; // YYYY-MM months included from Past Sales totals
   pastNetSales: number; // part of netSales that came from those totals
+};
+
+export const INSIGHT_DIMENSIONS = ["region", "color", "material", "design", "vendor", "price"] as const;
+export type InsightDimension = (typeof INSIGHT_DIMENSIONS)[number];
+
+/** One group in a "what sells" breakdown (e.g. color = Blue). */
+export type InsightGroup = {
+  key: string;
+  sold: number; // sarees sold in the period
+  revenue: number; // what they sold for
+  marginPct: number | null; // (revenue - cost) / revenue, period
+  avgDaysToSell: number | null; // received -> billed, period
+  inStock: number; // right now
+  sellThroughPct: number | null; // all time: sold / (sold + in stock)
+  salesSharePct: number; // share of the period's sarees sold
+  stockSharePct: number; // share of current stock
+};
+
+export type MonthTrend = {
+  month: string; // YYYY-MM
+  netSales: number;
+  sareesSold: number | null; // null when unknown (monthly totals without a count)
+  avgSale: number | null; // app bills only
+  discountPct: number | null; // app bills only
+  fromMonthlyTotals: boolean; // includes Past Sales figures
+};
+
+export type InsightsReport = {
+  from: string;
+  to: string;
+  headline: {
+    netSales: number;
+    prevNetSales: number | null; // same-length period just before; null for All Time
+    sareesSold: number;
+    avgSalePrice: number | null; // app bills only
+    grossMarginPct: number | null;
+    discountPct: number | null; // app bills only
+    stockCount: number;
+    stockValueCost: number;
+    stockValueRetail: number;
+    pendingDues: number;
+  };
+  monthly: MonthTrend[];
+  breakdowns: Record<InsightDimension, InsightGroup[]>;
+  combos: { key: string; sold: number; inStock: number }[]; // main + second color
+  stockAge: { label: string; count: number; value: number }[];
+  slowMovers: {
+    saree_code: string;
+    photo_url: string;
+    days: number;
+    selling_price: number;
+    color_family: string;
+    material: string;
+  }[];
+  detailSince: string; // first app bill date -- breakdowns only cover sales from here
+  pastMonthsInPeriod: string[];
 };

@@ -7,6 +7,7 @@ const TABS = [
   { href: "/", label: "Home", emoji: "🏠" },
   { href: "/stock", label: "Stock", emoji: "📦" },
   { href: "/bills", label: "Bills", emoji: "🧾" },
+  { href: "/insights", label: "Insights", emoji: "📊" },
   { href: "/customers", label: "Cust.", emoji: "👤" },
 ] as const;
 

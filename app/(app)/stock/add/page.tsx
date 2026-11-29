@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AttributeSelect } from "@/components/AttributeSelect";
+import { ColorFields } from "@/components/ColorFields";
 import type { AttributesByType, PurchaseDetail } from "@/lib/types";
 import { compressImageFile } from "@/lib/clientImage";
 import { loadCached, apiSend } from "@/lib/clientCache";
@@ -49,6 +50,8 @@ function AddSareeForm() {
   const [designType, setDesignType] = useState("");
   const [vendor, setVendor] = useState("");
   const [color, setColor] = useState("");
+  const [colorFamily, setColorFamily] = useState("");
+  const [colorFamily2, setColorFamily2] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [sellingPrice, setSellingPrice] = useState("");
   // Markup % -> suggested selling price. Remembered between sarees and visits.
@@ -126,6 +129,7 @@ function AddSareeForm() {
     designType &&
     vendor &&
     color.trim() &&
+    colorFamily &&
     costPrice &&
     sellingPrice &&
     dateReceived;
@@ -144,6 +148,8 @@ function AddSareeForm() {
       form.set("design_type", designType);
       form.set("vendor", vendor);
       form.set("color", color.trim());
+      form.set("color_family", colorFamily);
+      form.set("color_family_2", colorFamily2);
       form.set("cost_price", costPrice);
       form.set("selling_price", sellingPrice);
       form.set("date_received", dateReceived);
@@ -187,6 +193,8 @@ function AddSareeForm() {
               setPhotoFile(null);
               setPhotoPreview(null);
               setColor("");
+              setColorFamily("");
+              setColorFamily2("");
               setCostPrice("");
               setSellingPrice("");
               setDateReceived(purchase?.date ?? today());
@@ -275,15 +283,15 @@ function AddSareeForm() {
           onAddNew={(v) => addAttribute("Vendor", v)}
         />
 
-        <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium text-sage-dark/80">Color</label>
-          <input
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-            placeholder="e.g. Maroon"
-            className={inputClass}
-          />
-        </div>
+        <ColorFields
+          shade={color}
+          onShadeChange={setColor}
+          family={colorFamily}
+          onFamilyChange={setColorFamily}
+          family2={colorFamily2}
+          onFamily2Change={setColorFamily2}
+          inputClass={inputClass}
+        />
 
         <div className="flex gap-3">
           <div className="flex flex-1 flex-col gap-1">

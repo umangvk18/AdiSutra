@@ -2,6 +2,7 @@ import "server-only";
 import { readSheet, appendRowWithGeneratedId, updateRowByKey, withFreshReads } from "./sheets";
 import { SHEET } from "./config";
 import { normalizeSheetDate } from "../sheetDate";
+import { guessColorFamily, isColorFamily } from "../families";
 import type { Saree, SareeStatus } from "../types";
 
 export type { Saree, SareeStatus };
@@ -22,6 +23,8 @@ function parseSaree(row: Record<string, string>): Saree {
     date_sold: normalizeSheetDate(row.date_sold),
     bill_number: row.bill_number,
     purchase_id: row.purchase_id ?? "",
+    color_family: isColorFamily(row.color_family) ? row.color_family : guessColorFamily(row.color),
+    color_family_2: isColorFamily(row.color_family_2) ? row.color_family_2 : "",
   };
 }
 
@@ -65,6 +68,8 @@ export type NewSareeInput = {
   selling_price: number;
   date_received: string;
   purchase_id?: string;
+  color_family: string;
+  color_family_2: string;
 };
 
 export async function createSaree(input: NewSareeInput): Promise<Saree> {
@@ -88,6 +93,8 @@ export async function createSaree(input: NewSareeInput): Promise<Saree> {
       date_sold: "",
       bill_number: "",
       purchase_id: input.purchase_id ?? "",
+      color_family: input.color_family,
+      color_family_2: input.color_family_2,
     })
   );
   return parseSaree(row as unknown as Record<string, string>);
@@ -122,6 +129,8 @@ export type UpdateSareeInput = {
   selling_price: number;
   date_received: string;
   purchase_id: string;
+  color_family: string;
+  color_family_2: string;
 };
 
 /**
@@ -144,6 +153,8 @@ const EDITABLE_FIELDS = [
   "selling_price",
   "date_received",
   "purchase_id",
+  "color_family",
+  "color_family_2",
 ] as const satisfies readonly (keyof UpdateSareeInput)[];
 
 /**

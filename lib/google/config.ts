@@ -43,6 +43,10 @@ export const HEADERS: Record<SheetName, readonly string[]> = {
     // Our own purchase number (AS-P0001...) this saree came in on -- blank
     // for sarees added before purchases existed.
     "purchase_id",
+    // Main color family (lib/families.ts) and an optional second one for a
+    // border/pallu. Blank on older rows -- read as a guess from `color`.
+    "color_family",
+    "color_family_2",
   ],
   // "name" is a legacy column, kept for older rows and for at-a-glance
   // readability in the sheet -- first_name/last_name are the source of

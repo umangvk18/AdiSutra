@@ -67,7 +67,15 @@ export default function SareeDetailPage() {
           {row("Vendor", saree.vendor)}
           {row("Material", saree.material)}
           {row("Design", saree.design_type)}
-          {row("Color", saree.color)}
+          {row(
+            "Color",
+            [
+              [saree.color_family, saree.color_family_2].filter(Boolean).join(" + "),
+              saree.color,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          )}
           {row("Cost Price", `₹${saree.cost_price}`)}
           {row("Selling Price", `₹${saree.selling_price}`)}
           {row("Date Received", saree.date_received)}

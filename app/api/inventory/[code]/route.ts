@@ -4,6 +4,7 @@ import { getSareeByCode, updateSaree, ConflictError, type UpdateSareeInput } fro
 import { withRequestFreshness } from "@/lib/google/sheets";
 import { uploadSareePhoto } from "@/lib/google/drive";
 import { getPurchase } from "@/lib/google/purchases";
+import { guessColorFamily, isColorFamily } from "@/lib/families";
 
 export async function GET(
   request: Request,
@@ -56,6 +57,20 @@ export async function PATCH(
   const cost_price = Number(form.get("cost_price"));
   const selling_price = Number(form.get("selling_price"));
   const date_received = String(form.get("date_received") ?? "").trim();
+  // Color family: from the form if valid; if the form doesn't send it (an
+  // older app version) keep what's stored; else guess from the color text.
+  const familyRaw = String(form.get("color_family") ?? "").trim();
+  const color_family = isColorFamily(familyRaw)
+    ? familyRaw
+    : form.has("color_family")
+      ? guessColorFamily(color)
+      : existing.color_family;
+  const family2Raw = String(form.get("color_family_2") ?? "").trim();
+  const color_family_2 = form.has("color_family_2")
+    ? isColorFamily(family2Raw) && family2Raw !== color_family
+      ? family2Raw
+      : ""
+    : existing.color_family_2;
   // Only changed when the form sends it, so an older app version can't
   // accidentally unlink a saree from its purchase.
   const purchase_id = form.has("purchase_id")
@@ -97,6 +112,8 @@ export async function PATCH(
       selling_price,
       date_received,
       purchase_id,
+      color_family,
+      color_family_2,
     }, expected);
 
     return NextResponse.json({ saree });

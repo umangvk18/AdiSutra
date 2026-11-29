@@ -4,6 +4,7 @@ import { withRequestFreshness } from "@/lib/google/sheets";
 import { listInventory, createSaree, type InventoryFilters, type SareeStatus } from "@/lib/google/inventory";
 import { uploadSareePhoto } from "@/lib/google/drive";
 import { getPurchase } from "@/lib/google/purchases";
+import { guessColorFamily, isColorFamily } from "@/lib/families";
 
 export async function GET(request: Request) {
   if (!(await isAuthenticated())) {
@@ -43,6 +44,11 @@ export async function POST(request: Request) {
   const cost_price = Number(form.get("cost_price"));
   const selling_price = Number(form.get("selling_price"));
   const date_received = String(form.get("date_received") ?? "").trim();
+  // Color family: from the form if valid, else guessed from the color text.
+  const familyRaw = String(form.get("color_family") ?? "").trim();
+  const color_family = isColorFamily(familyRaw) ? familyRaw : guessColorFamily(color);
+  const family2Raw = String(form.get("color_family_2") ?? "").trim();
+  const color_family_2 = isColorFamily(family2Raw) && family2Raw !== color_family ? family2Raw : "";
   const purchase_id = String(form.get("purchase_id") ?? "").trim();
 
   if (
@@ -77,6 +83,8 @@ export async function POST(request: Request) {
       selling_price,
       date_received,
       purchase_id,
+      color_family,
+      color_family_2,
     });
 
     return NextResponse.json({ saree }, { status: 201 });

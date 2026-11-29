@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AttributeSelect } from "@/components/AttributeSelect";
+import { ColorFields } from "@/components/ColorFields";
 import type { AttributesByType, PurchaseSummary, Saree } from "@/lib/types";
 import { compressImageFile } from "@/lib/clientImage";
 import { photoProxySrc } from "@/lib/photoUrl";
@@ -24,6 +25,8 @@ export default function EditSareePage() {
   const [designType, setDesignType] = useState("");
   const [vendor, setVendor] = useState("");
   const [color, setColor] = useState("");
+  const [colorFamily, setColorFamily] = useState("");
+  const [colorFamily2, setColorFamily2] = useState("");
   const [costPrice, setCostPrice] = useState("");
   const [sellingPrice, setSellingPrice] = useState("");
   const [dateReceived, setDateReceived] = useState("");
@@ -59,6 +62,8 @@ export default function EditSareePage() {
           setDesignType(s.design_type);
           setVendor(s.vendor);
           setColor(s.color);
+          setColorFamily(s.color_family ?? "");
+          setColorFamily2(s.color_family_2 ?? "");
           setCostPrice(String(s.cost_price));
           setSellingPrice(String(s.selling_price));
           setDateReceived(s.date_received);
@@ -103,6 +108,7 @@ export default function EditSareePage() {
     designType &&
     vendor &&
     color.trim() &&
+    colorFamily &&
     costPrice &&
     sellingPrice &&
     dateReceived;
@@ -121,6 +127,8 @@ export default function EditSareePage() {
       form.set("design_type", designType);
       form.set("vendor", vendor);
       form.set("color", color.trim());
+      form.set("color_family", colorFamily);
+      form.set("color_family_2", colorFamily2);
       form.set("cost_price", costPrice);
       form.set("selling_price", sellingPrice);
       form.set("date_received", dateReceived);
@@ -141,6 +149,8 @@ export default function EditSareePage() {
             selling_price: saree.selling_price,
             date_received: saree.date_received,
             purchase_id: saree.purchase_id ?? "",
+            color_family: saree.color_family ?? "",
+            color_family_2: saree.color_family_2 ?? "",
           })
         );
       }
@@ -257,15 +267,15 @@ export default function EditSareePage() {
           </select>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label className="text-sm font-medium text-sage-dark/80">Color</label>
-          <input
-            value={color}
-            onChange={(e) => setColor(e.target.value)}
-            placeholder="e.g. Maroon"
-            className={inputClass}
-          />
-        </div>
+        <ColorFields
+          shade={color}
+          onShadeChange={setColor}
+          family={colorFamily}
+          onFamilyChange={setColorFamily}
+          family2={colorFamily2}
+          onFamily2Change={setColorFamily2}
+          inputClass={inputClass}
+        />
 
         <div className="flex gap-3">
           <div className="flex flex-1 flex-col gap-1">

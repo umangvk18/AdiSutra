@@ -85,9 +85,9 @@ export default function HomePage() {
             >
               ₹{summary.totalPendingDues}
             </p>
-            <p className="mt-1 text-xs text-sage-dark/40">
-              Full Dashboard (material/region/vendor analytics) coming in Phase 2
-            </p>
+            <Link href="/insights" className="mt-1 inline-block text-xs text-sage underline">
+              See full insights →
+            </Link>
           </div>
 
           <div>
