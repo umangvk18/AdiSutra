@@ -1,10 +1,19 @@
 import { Readable } from "stream";
+import sharp from "sharp";
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
 import { getDriveClient } from "@/lib/google/auth";
 
+// Allowed thumbnail widths (?w=...). Anything else gets the full photo.
+const THUMB_WIDTHS = new Set([200, 400]);
+
+// A Drive file id always points at the same bytes (editing a saree's photo
+// uploads a new file with a new id), so the phone can keep a photo for a
+// year instead of re-downloading it every visit.
+const CACHE_HEADER = "private, max-age=31536000, immutable";
+
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ fileId: string }> }
 ) {
   if (!(await isAuthenticated())) {
@@ -12,7 +21,23 @@ export async function GET(
   }
 
   const { fileId } = await params;
+  const width = Number(new URL(request.url).searchParams.get("w"));
   const drive = getDriveClient();
+
+  if (THUMB_WIDTHS.has(width)) {
+    const fileRes = await drive.files.get(
+      { fileId, alt: "media" },
+      { responseType: "arraybuffer" }
+    );
+    const thumb = await sharp(Buffer.from(fileRes.data as ArrayBuffer))
+      .rotate()
+      .resize({ width, withoutEnlargement: true })
+      .jpeg({ quality: 72 })
+      .toBuffer();
+    return new Response(new Uint8Array(thumb), {
+      headers: { "Content-Type": "image/jpeg", "Cache-Control": CACHE_HEADER },
+    });
+  }
 
   const fileRes = await drive.files.get(
     { fileId, alt: "media" },
@@ -30,7 +55,7 @@ export async function GET(
   return new Response(webStream, {
     headers: {
       "Content-Type": contentType,
-      "Cache-Control": "private, max-age=86400",
+      "Cache-Control": CACHE_HEADER,
     },
   });
 }

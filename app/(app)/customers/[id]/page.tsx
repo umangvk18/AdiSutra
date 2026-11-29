@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Bill, Customer, PaymentStatus } from "@/lib/types";
 import { fullName } from "@/lib/customerName";
+import { loadCached } from "@/lib/clientCache";
 
 type Summary = {
   customer: Customer;
@@ -25,9 +26,7 @@ export default function CustomerDetailPage() {
   const [summary, setSummary] = useState<Summary | null | undefined>(undefined);
 
   useEffect(() => {
-    fetch(`/api/customers/${id}`)
-      .then(async (res) => (res.ok ? await res.json() : null))
-      .then(setSummary);
+    return loadCached<Summary>(`/api/customers/${id}`, setSummary);
   }, [id]);
 
   if (summary === undefined) {

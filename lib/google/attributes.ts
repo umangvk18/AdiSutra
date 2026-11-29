@@ -1,5 +1,5 @@
 import "server-only";
-import { readSheet, appendRow } from "./sheets";
+import { readSheet, appendRow, withFreshReads } from "./sheets";
 import { SHEET } from "./config";
 import type { AttributesByType } from "../types";
 
@@ -28,7 +28,7 @@ export async function addAttributeValue(
   const trimmed = value.trim();
   if (!trimmed) throw new Error("Value cannot be empty");
 
-  const existing = await getAttributesByType();
+  const existing = await withFreshReads(getAttributesByType);
   const values = existing[attributeType] ?? [];
   const alreadyExists = values.some((v) => v.toLowerCase() === trimmed.toLowerCase());
   if (alreadyExists) return;

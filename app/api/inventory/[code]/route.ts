@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
-import { getSareeByCode, updateSaree } from "@/lib/google/inventory";
+import { getSareeByCode, updateSaree, ConflictError, type UpdateSareeInput } from "@/lib/google/inventory";
+import { withRequestFreshness } from "@/lib/google/sheets";
 import { uploadSareePhoto } from "@/lib/google/drive";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ code: string }> }
 ) {
   if (!(await isAuthenticated())) {
@@ -12,7 +13,7 @@ export async function GET(
   }
 
   const { code } = await params;
-  const saree = await getSareeByCode(code);
+  const saree = await withRequestFreshness(request, () => getSareeByCode(code));
   if (!saree) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
@@ -35,6 +36,16 @@ export async function PATCH(
 
   const form = await request.formData();
   const photo = form.get("photo");
+
+  // The saree as this phone first loaded it, for the "someone else changed
+  // it meanwhile" check. Optional so older cached app versions still work.
+  let expected: Partial<UpdateSareeInput> | undefined;
+  try {
+    const raw = form.get("expected");
+    if (typeof raw === "string" && raw) expected = JSON.parse(raw);
+  } catch {
+    expected = undefined;
+  }
 
   const region = String(form.get("region") ?? "").trim();
   const vendor = String(form.get("vendor") ?? "").trim();
@@ -75,10 +86,13 @@ export async function PATCH(
       cost_price,
       selling_price,
       date_received,
-    });
+    }, expected);
 
     return NextResponse.json({ saree });
   } catch (err) {
+    if (err instanceof ConflictError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
     const message = err instanceof Error ? err.message : "Failed to update saree";
     return NextResponse.json({ error: message }, { status: 500 });
   }

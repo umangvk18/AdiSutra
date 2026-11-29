@@ -1,5 +1,5 @@
 import "server-only";
-import { readSheet, appendRowWithGeneratedId } from "./sheets";
+import { readSheet, appendRowsWithGeneratedIds } from "./sheets";
 import { SHEET } from "./config";
 import type { Expense } from "../types";
 
@@ -34,16 +34,30 @@ export type NewExpenseInput = {
   bill_number?: string;
 };
 
+/** Adds several expenses in one call. */
+export async function createExpenses(inputs: NewExpenseInput[]): Promise<Expense[]> {
+  const rows = await appendRowsWithGeneratedIds(
+    SHEET.Expenses,
+    "expense_id",
+    "EXP-",
+    4,
+    (ids) =>
+      inputs.map((input, i) => ({
+        expense_id: ids[i],
+        date: input.date,
+        name: input.name.trim(),
+        amount: input.amount,
+        notes: input.notes.trim(),
+        bill_number: input.bill_number ?? "",
+      })),
+    inputs.length
+  );
+  return rows as unknown as Expense[];
+}
+
 export async function createExpense(input: NewExpenseInput): Promise<Expense> {
-  const row = await appendRowWithGeneratedId(SHEET.Expenses, "expense_id", "EXP-", 4, (id) => ({
-    expense_id: id,
-    date: input.date,
-    name: input.name.trim(),
-    amount: input.amount,
-    notes: input.notes.trim(),
-    bill_number: input.bill_number ?? "",
-  }));
-  return row as unknown as Expense;
+  const [expense] = await createExpenses([input]);
+  return expense;
 }
 
 export async function getMonthExpenseTotal(): Promise<number> {

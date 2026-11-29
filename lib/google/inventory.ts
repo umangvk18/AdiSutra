@@ -1,5 +1,5 @@
 import "server-only";
-import { readSheet, appendRowWithGeneratedId, updateRowByKey } from "./sheets";
+import { readSheet, appendRowWithGeneratedId, updateRowByKey, withFreshReads } from "./sheets";
 import { SHEET } from "./config";
 import type { Saree, SareeStatus } from "../types";
 
@@ -126,10 +126,48 @@ export type UpdateSareeInput = {
  * Already-recorded bills keep their own frozen price_at_sale snapshot, so
  * editing selling_price here has no effect on past sales.
  */
-export async function updateSaree(code: string, input: UpdateSareeInput): Promise<Saree> {
-  const ok = await updateRowByKey(SHEET.Inventory, "saree_code", code, input);
-  if (!ok) throw new Error(`Saree ${code} not found`);
-  const updated = await getSareeByCode(code);
-  if (!updated) throw new Error(`Saree ${code} not found after update`);
-  return updated;
+export class ConflictError extends Error {}
+
+const EDITABLE_FIELDS = [
+  "photo_url",
+  "region",
+  "vendor",
+  "material",
+  "design_type",
+  "color",
+  "cost_price",
+  "selling_price",
+  "date_received",
+] as const satisfies readonly (keyof UpdateSareeInput)[];
+
+/**
+ * `expected` is the saree as the editing phone first loaded it. If the live
+ * sheet no longer matches (someone else saved this saree in the meantime),
+ * the edit is refused with ConflictError instead of silently overwriting
+ * their change.
+ */
+export function updateSaree(
+  code: string,
+  input: UpdateSareeInput,
+  expected?: Partial<UpdateSareeInput>
+): Promise<Saree> {
+  return withFreshReads(async () => {
+    if (expected) {
+      const current = await getSareeByCode(code);
+      if (!current) throw new Error(`Saree ${code} not found`);
+      const changed = EDITABLE_FIELDS.some(
+        (f) => expected[f] !== undefined && String(expected[f]) !== String(current[f])
+      );
+      if (changed) {
+        throw new ConflictError(
+          `${code} was just changed by someone else. Please go back, reopen it, and edit again.`
+        );
+      }
+    }
+    const ok = await updateRowByKey(SHEET.Inventory, "saree_code", code, input);
+    if (!ok) throw new Error(`Saree ${code} not found`);
+    const updated = await getSareeByCode(code);
+    if (!updated) throw new Error(`Saree ${code} not found after update`);
+    return updated;
+  });
 }

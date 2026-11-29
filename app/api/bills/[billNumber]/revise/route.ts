@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
 import { reviseBill } from "@/lib/google/bills";
+import { ConflictError } from "@/lib/google/inventory";
 
 export async function POST(
   request: Request,
@@ -52,10 +53,21 @@ export async function POST(
       })),
       collected_now: collectedNow,
       refunded_now: refundedNow,
+      expected:
+        body?.expected &&
+        Number.isFinite(Number(body.expected.total_amount)) &&
+        Number.isFinite(Number(body.expected.amount_paid)) &&
+        typeof body.expected.bill_status === "string"
+          ? {
+              total_amount: Number(body.expected.total_amount),
+              amount_paid: Number(body.expected.amount_paid),
+              bill_status: body.expected.bill_status,
+            }
+          : undefined,
     });
     return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to revise bill";
-    return NextResponse.json({ error: message }, { status: 400 });
+    return NextResponse.json({ error: message }, { status: err instanceof ConflictError ? 409 : 400 });
   }
 }

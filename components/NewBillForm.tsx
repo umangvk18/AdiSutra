@@ -7,6 +7,7 @@ import { photoProxySrc } from "@/lib/photoUrl";
 import { fullName } from "@/lib/customerName";
 import { BillImageActions } from "./BillImageActions";
 import type { BillImageItem } from "@/lib/renderBillImage";
+import { loadCached, apiSend } from "@/lib/clientCache";
 
 type PaymentMode = "full" | "partial" | "credit";
 type PaymentMethod = "Cash" | "UPI";
@@ -87,12 +88,18 @@ export function NewBillForm() {
   } | null>(null);
 
   useEffect(() => {
-    fetch("/api/inventory?status=In Stock")
-      .then((r) => r.json())
-      .then((d) => setSarees(d.items ?? []));
-    fetch("/api/customers")
-      .then((r) => r.json())
-      .then((d) => setCustomers(d.customers ?? []));
+    // Saved copy first for speed; the server re-checks every saree is still
+    // In Stock when the bill is confirmed, so a stale list can't double-sell.
+    const stopSarees = loadCached<{ items: Saree[] }>("/api/inventory?status=In Stock", (d) =>
+      setSarees(d?.items ?? [])
+    );
+    const stopCustomers = loadCached<{ customers: Customer[] }>("/api/customers", (d) =>
+      setCustomers(d?.customers ?? [])
+    );
+    return () => {
+      stopSarees();
+      stopCustomers();
+    };
   }, []);
 
   useEffect(() => {
@@ -209,7 +216,7 @@ export function NewBillForm() {
     try {
       let customer = selectedCustomer;
       if (!customer && showNewCustomer) {
-        const res = await fetch("/api/customers", {
+        const res = await apiSend("/api/customers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -225,7 +232,7 @@ export function NewBillForm() {
       if (!customer) throw new Error("Select or add a customer");
 
       const date = billDate;
-      const res = await fetch("/api/bills", {
+      const res = await apiSend("/api/bills", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -350,7 +357,9 @@ export function NewBillForm() {
                   {s.photo_url && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={photoProxySrc(s.photo_url)}
+                      src={photoProxySrc(s.photo_url, 200)}
+                      loading="lazy"
+                      decoding="async"
                       alt={s.saree_code}
                       className="h-full w-full object-cover"
                     />

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
+import { withRequestFreshness } from "@/lib/google/sheets";
 import {
   getAttributesByType,
   addAttributeValue,
@@ -7,11 +8,11 @@ import {
   type AttributeType,
 } from "@/lib/google/attributes";
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const attributes = await getAttributesByType();
+  const attributes = await withRequestFreshness(request, getAttributesByType);
   return NextResponse.json({ attributes });
 }
 

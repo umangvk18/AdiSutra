@@ -1,9 +1,15 @@
 import "server-only";
-import { readSheet, appendRow, getNextId, updateRowByKey } from "./sheets";
+import {
+  readSheet,
+  appendRowsWithGeneratedIds,
+  updateRowByKey,
+  updateRowsByKey,
+  withFreshReads,
+} from "./sheets";
 import { SHEET } from "./config";
-import { listInventory, getAverageInventoryDays } from "./inventory";
+import { listInventory, getAverageInventoryDays, ConflictError } from "./inventory";
 import { getCustomerById, listCustomers } from "./customers";
-import { getMonthExpenseTotal, getExpensesForBill, createExpense } from "./expenses";
+import { getMonthExpenseTotal, getExpensesForBill, createExpenses } from "./expenses";
 import { fullName } from "../customerName";
 import type {
   Bill,
@@ -93,7 +99,11 @@ export async function getBillDetail(billNumber: string): Promise<BillDetail | nu
  * payment_status -- updates the same bill row in place rather than creating
  * a new bill record.
  */
-export async function logPayment(billNumber: string, amount: number): Promise<Bill> {
+export function logPayment(billNumber: string, amount: number): Promise<Bill> {
+  return withFreshReads(() => logPaymentImpl(billNumber, amount));
+}
+
+async function logPaymentImpl(billNumber: string, amount: number): Promise<Bill> {
   if (amount <= 0) {
     throw new Error("Amount must be greater than 0");
   }
@@ -122,7 +132,11 @@ export async function logPayment(billNumber: string, amount: number): Promise<Bi
  * payment received), this directly sets amount_paid, for fixing a data-entry
  * mistake (e.g. a bill marked Paid that was actually never collected).
  */
-export async function correctBillPayment(billNumber: string, amountPaid: number): Promise<Bill> {
+export function correctBillPayment(billNumber: string, amountPaid: number): Promise<Bill> {
+  return withFreshReads(() => correctBillPaymentImpl(billNumber, amountPaid));
+}
+
+async function correctBillPaymentImpl(billNumber: string, amountPaid: number): Promise<Bill> {
   if (amountPaid < 0) {
     throw new Error("Amount cannot be negative");
   }
@@ -264,7 +278,14 @@ export type CreateBillInput = {
  * app's two-user scale we validate everything up front (all codes exist and
  * are still In Stock) to minimize the chance of a partial write.
  */
-export async function createBill(
+export function createBill(
+  input: CreateBillInput
+): Promise<{ bill: Bill; billItems: BillItem[]; expenses: Expense[] }> {
+  // All validation reads (In Stock checks, ids) hit the live sheet.
+  return withFreshReads(() => createBillImpl(input));
+}
+
+async function createBillImpl(
   input: CreateBillInput
 ): Promise<{ bill: Bill; billItems: BillItem[]; expenses: Expense[] }> {
   if (input.items.length === 0) {
@@ -292,57 +313,68 @@ export async function createBill(
   const paymentStatus: PaymentStatus =
     amountDue <= 0 ? "Paid" : amountPaid > 0 ? "Partial" : "Credit";
 
-  const billNumber = await getNextId(SHEET.Bills, "bill_number", "AS-B", 4);
+  // Bill number is confirmed unique before anything references it.
+  const [bill] = await appendRowsWithGeneratedIds(
+    SHEET.Bills,
+    "bill_number",
+    "AS-B",
+    4,
+    (ids): Bill[] => [
+      {
+        bill_number: ids[0],
+        customer_id: input.customer_id,
+        date: input.date,
+        subtotal,
+        discount,
+        total_amount: totalAmount,
+        amount_paid: amountPaid,
+        amount_due: amountDue,
+        payment_status: paymentStatus,
+        bill_status: "Active",
+        payment_method: input.payment_method,
+      },
+    ],
+    1
+  );
+  const billNumber = bill.bill_number;
 
-  const bill: Bill = {
-    bill_number: billNumber,
-    customer_id: input.customer_id,
-    date: input.date,
-    subtotal,
-    discount,
-    total_amount: totalAmount,
-    amount_paid: amountPaid,
-    amount_due: amountDue,
-    payment_status: paymentStatus,
-    bill_status: "Active",
-    payment_method: input.payment_method,
-  };
-  await appendRow(SHEET.Bills, bill);
+  // One call for all items, one call for all stock updates.
+  const billItems = await appendRowsWithGeneratedIds(
+    SHEET.BillItems,
+    "bill_item_id",
+    "BI-",
+    5,
+    (ids): BillItem[] =>
+      selected.map(({ saree, priceAtSale }, i) => ({
+        bill_item_id: ids[i],
+        bill_number: billNumber,
+        saree_code: saree.saree_code,
+        price_at_sale: priceAtSale,
+        item_status: "Sold",
+      })),
+    selected.length
+  );
 
-  const billItems: BillItem[] = [];
-  for (const { saree, priceAtSale } of selected) {
-    const billItemId = await getNextId(SHEET.BillItems, "bill_item_id", "BI-", 5);
-    const item: BillItem = {
-      bill_item_id: billItemId,
-      bill_number: billNumber,
-      saree_code: saree.saree_code,
-      price_at_sale: priceAtSale,
-      item_status: "Sold",
-    };
-    await appendRow(SHEET.BillItems, item);
-    billItems.push(item);
-  }
+  await updateRowsByKey(
+    SHEET.Inventory,
+    "saree_code",
+    selected.map(({ saree }) => ({
+      key: saree.saree_code,
+      patch: { status: "Sold", date_sold: input.date, bill_number: billNumber },
+    }))
+  );
 
-  for (const { saree } of selected) {
-    await updateRowByKey(SHEET.Inventory, "saree_code", saree.saree_code, {
-      status: "Sold",
-      date_sold: input.date,
-      bill_number: billNumber,
-    });
-  }
-
-  const expenses: Expense[] = [];
-  for (const draft of input.expenses ?? []) {
-    if (!draft.name.trim() || draft.amount <= 0) continue;
-    const expense = await createExpense({
-      date: input.date,
-      name: draft.name,
-      amount: draft.amount,
-      notes: "",
-      bill_number: billNumber,
-    });
-    expenses.push(expense);
-  }
+  const expenses = await createExpenses(
+    (input.expenses ?? [])
+      .filter((draft) => draft.name.trim() && draft.amount > 0)
+      .map((draft) => ({
+        date: input.date,
+        name: draft.name,
+        amount: draft.amount,
+        notes: "",
+        bill_number: billNumber,
+      }))
+  );
 
   return { bill, billItems, expenses };
 }
@@ -361,6 +393,9 @@ export type BillRevisionInput = {
   // "refund owed" figure, so it always reflects true net cash received.
   collected_now: number;
   refunded_now: number;
+  // The bill as the editing phone loaded it -- if the live bill differs,
+  // someone else changed it meanwhile and the edit is refused.
+  expected?: Pick<Bill, "total_amount" | "amount_paid" | "bill_status">;
 };
 
 /**
@@ -375,12 +410,29 @@ export type BillRevisionInput = {
  * existing status/history model without a new status value: the item-level
  * Returned/Sold rows in Bill_Items already tell the full story.
  */
-export async function reviseBill(
+export function reviseBill(
+  billNumber: string,
+  revision: BillRevisionInput
+): Promise<{ bill: Bill }> {
+  return withFreshReads(() => reviseBillImpl(billNumber, revision));
+}
+
+async function reviseBillImpl(
   billNumber: string,
   revision: BillRevisionInput
 ): Promise<{ bill: Bill }> {
   const bill = await getBillByNumber(billNumber);
   if (!bill) throw new Error(`Bill ${billNumber} not found`);
+  if (
+    revision.expected &&
+    (revision.expected.total_amount !== bill.total_amount ||
+      revision.expected.amount_paid !== bill.amount_paid ||
+      revision.expected.bill_status !== bill.bill_status)
+  ) {
+    throw new ConflictError(
+      `Bill ${billNumber} was just changed by someone else. Please go back, reopen it, and edit again.`
+    );
+  }
   if (bill.bill_status === "Returned") {
     throw new Error("This bill has already been fully returned -- nothing left to edit");
   }
@@ -388,67 +440,80 @@ export async function reviseBill(
     throw new Error("Mark at least one item as Returned or Exchanged");
   }
 
-  const billItems = await getBillItems(billNumber);
+  const [billItems, inventory] = await Promise.all([getBillItems(billNumber), listInventory()]);
   const soldItems = billItems.filter((i) => i.item_status === "Sold");
   const soldByCode = new Map(soldItems.map((i) => [i.saree_code, i]));
+  const sareeByCode = new Map(inventory.map((s) => [s.saree_code, s]));
 
-  for (const code of [...revision.returns, ...revision.exchanges.map((e) => e.old_saree_code)]) {
+  // Validate everything before writing anything, so a bad exchange can't
+  // leave the bill half-edited.
+  const outgoing = [...revision.returns, ...revision.exchanges.map((e) => e.old_saree_code)];
+  for (const code of outgoing) {
     if (!soldByCode.has(code)) {
       throw new Error(`${code} is not currently Sold on this bill`);
     }
   }
-
-  const today = new Date().toISOString().slice(0, 10);
-  const inventory = await listInventory();
-  const sareeByCode = new Map(inventory.map((s) => [s.saree_code, s]));
-
-  for (const code of revision.returns) {
-    const item = soldByCode.get(code)!;
-    await updateRowByKey(SHEET.BillItems, "bill_item_id", item.bill_item_id, {
-      item_status: "Returned",
-    });
-    await updateRowByKey(SHEET.Inventory, "saree_code", code, {
-      status: "In Stock",
-      date_sold: "",
-      bill_number: "",
-    });
+  if (new Set(outgoing).size !== outgoing.length) {
+    throw new Error("The same saree is marked more than once");
   }
-
-  for (const { old_saree_code, new_saree_code, price_at_sale } of revision.exchanges) {
-    const oldItem = soldByCode.get(old_saree_code)!;
+  const incoming = revision.exchanges.map(({ new_saree_code, price_at_sale }) => {
     const newSaree = sareeByCode.get(new_saree_code);
     if (!newSaree) throw new Error(`Saree ${new_saree_code} not found`);
     if (newSaree.status !== "In Stock") {
       throw new Error(`Saree ${new_saree_code} is no longer In Stock`);
     }
-
-    await updateRowByKey(SHEET.BillItems, "bill_item_id", oldItem.bill_item_id, {
-      item_status: "Returned",
-    });
-    await updateRowByKey(SHEET.Inventory, "saree_code", old_saree_code, {
-      status: "In Stock",
-      date_sold: "",
-      bill_number: "",
-    });
-
-    const clampedPrice = Math.max(0, Math.min(price_at_sale, newSaree.selling_price));
-    const newBillItemId = await getNextId(SHEET.BillItems, "bill_item_id", "BI-", 5);
-    await appendRow(SHEET.BillItems, {
-      bill_item_id: newBillItemId,
-      bill_number: billNumber,
-      saree_code: new_saree_code,
-      price_at_sale: clampedPrice,
-      item_status: "Sold",
-    });
-    await updateRowByKey(SHEET.Inventory, "saree_code", new_saree_code, {
-      status: "Sold",
-      date_sold: today,
-      bill_number: billNumber,
-    });
+    return {
+      saree: newSaree,
+      price: Math.max(0, Math.min(price_at_sale, newSaree.selling_price)),
+    };
+  });
+  if (new Set(incoming.map((i) => i.saree.saree_code)).size !== incoming.length) {
+    throw new Error("The same new saree is picked more than once");
   }
 
-  const refreshedItems = await getBillItems(billNumber);
-  const stillSold = refreshedItems.filter((i) => i.item_status === "Sold");
+  const today = new Date().toISOString().slice(0, 10);
+
+  // 1) Outgoing items -> Returned (one call).
+  await updateRowsByKey(
+    SHEET.BillItems,
+    "bill_item_id",
+    outgoing.map((code) => ({
+      key: soldByCode.get(code)!.bill_item_id,
+      patch: { item_status: "Returned" },
+    }))
+  );
+
+  // 2) Incoming exchange items -> new Sold rows (one call).
+  const newItems = await appendRowsWithGeneratedIds(
+    SHEET.BillItems,
+    "bill_item_id",
+    "BI-",
+    5,
+    (ids): BillItem[] =>
+      incoming.map(({ saree, price }, i) => ({
+        bill_item_id: ids[i],
+        bill_number: billNumber,
+        saree_code: saree.saree_code,
+        price_at_sale: price,
+        item_status: "Sold",
+      })),
+    incoming.length
+  );
+
+  // 3) Stock: outgoing back to In Stock, incoming to Sold (one call).
+  await updateRowsByKey(SHEET.Inventory, "saree_code", [
+    ...outgoing.map((code) => ({
+      key: code,
+      patch: { status: "In Stock", date_sold: "", bill_number: "" },
+    })),
+    ...incoming.map(({ saree }) => ({
+      key: saree.saree_code,
+      patch: { status: "Sold", date_sold: today, bill_number: billNumber },
+    })),
+  ]);
+
+  const outgoingSet = new Set(outgoing);
+  const stillSold = [...soldItems.filter((i) => !outgoingSet.has(i.saree_code)), ...newItems];
 
   const newSubtotal = stillSold.reduce((sum, i) => {
     const saree = sareeByCode.get(i.saree_code);
@@ -466,7 +531,7 @@ export async function reviseBill(
     newAmountDue <= 0 ? "Paid" : newAmountPaid > 0 ? "Partial" : "Credit";
   const newBillStatus: Bill["bill_status"] = stillSold.length === 0 ? "Returned" : "Partially Returned";
 
-  await updateRowByKey(SHEET.Bills, "bill_number", billNumber, {
+  const patch = {
     subtotal: newSubtotal,
     discount: newDiscount,
     total_amount: newTotal,
@@ -474,9 +539,8 @@ export async function reviseBill(
     amount_due: newAmountDue,
     payment_status: newPaymentStatus,
     bill_status: newBillStatus,
-  });
+  };
+  await updateRowByKey(SHEET.Bills, "bill_number", billNumber, patch);
 
-  const updated = await getBillByNumber(billNumber);
-  if (!updated) throw new Error("Bill vanished during revision");
-  return { bill: updated };
+  return { bill: { ...bill, ...patch } };
 }

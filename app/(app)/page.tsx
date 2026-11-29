@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { HomeSummary } from "@/lib/types";
 import { MonthlySalesChart } from "@/components/MonthlySalesChart";
+import { loadCached, forceRefresh } from "@/lib/clientCache";
 
 function StatCard({ label, value }: { label: string; value: string }) {
   return (
@@ -17,18 +18,37 @@ function StatCard({ label, value }: { label: string; value: string }) {
 
 export default function HomePage() {
   const [summary, setSummary] = useState<HomeSummary | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
-    fetch("/api/dashboard/summary")
-      .then((r) => r.json())
-      .then(setSummary);
-  }, []);
+    return loadCached<HomeSummary>("/api/dashboard/summary", (d) => {
+      setSummary(d);
+      setRefreshing(false);
+    });
+  }, [refreshKey]);
+
+  // Pulls live data from the Google Sheet -- e.g. after editing the sheet by hand.
+  function handleRefresh() {
+    forceRefresh();
+    setRefreshing(true);
+    setSummary(null);
+    setRefreshKey((k) => k + 1);
+  }
 
   return (
     <div className="flex flex-1 flex-col gap-6 p-4 pb-24">
       <header className="flex items-center gap-2">
         <Image src="/logo-full.png" alt="AdiSutra" width={44} height={44} priority />
         <h1 className="font-serif text-2xl text-sage">AdiSutra</h1>
+        <button
+          onClick={handleRefresh}
+          disabled={refreshing}
+          className="ml-auto rounded-full border border-gold/30 bg-white px-3 py-1.5 text-sm text-sage-dark disabled:opacity-50"
+          aria-label="Refresh data from the sheet"
+        >
+          {refreshing ? "Refreshing..." : "↻ Refresh"}
+        </button>
       </header>
 
       {!summary ? (

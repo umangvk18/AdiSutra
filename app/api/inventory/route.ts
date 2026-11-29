@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
+import { withRequestFreshness } from "@/lib/google/sheets";
 import { listInventory, createSaree, type InventoryFilters, type SareeStatus } from "@/lib/google/inventory";
 import { uploadSareePhoto } from "@/lib/google/drive";
 
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     vendor: searchParams.get("vendor") ?? undefined,
   };
 
-  const items = await listInventory(filters);
+  const items = await withRequestFreshness(request, () => listInventory(filters));
   return NextResponse.json({ items });
 }
 

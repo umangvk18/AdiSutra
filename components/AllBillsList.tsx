@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Bill, Customer, PaymentStatus } from "@/lib/types";
 import { fullName } from "@/lib/customerName";
+import { loadCached } from "@/lib/clientCache";
 
 const STATUS_STYLES: Record<PaymentStatus, string> = {
   Paid: "bg-sage text-cream",
@@ -18,12 +19,14 @@ export function AllBillsList() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    fetch("/api/bills")
-      .then((r) => r.json())
-      .then((d) => setBills(d.bills ?? []));
-    fetch("/api/customers")
-      .then((r) => r.json())
-      .then((d) => setCustomers(d.customers ?? []));
+    const stopBills = loadCached<{ bills: Bill[] }>("/api/bills", (d) => setBills(d?.bills ?? []));
+    const stopCustomers = loadCached<{ customers: Customer[] }>("/api/customers", (d) =>
+      setCustomers(d?.customers ?? [])
+    );
+    return () => {
+      stopBills();
+      stopCustomers();
+    };
   }, []);
 
   const customerById = useMemo(

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import type { BillDetail, Saree } from "@/lib/types";
 import { photoProxySrc } from "@/lib/photoUrl";
+import { getFresh, apiSend } from "@/lib/clientCache";
 
 type ItemAction = "keep" | "return" | "exchange";
 type SettleMode = "full" | "partial" | "later";
@@ -29,12 +30,15 @@ export default function EditBillPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch(`/api/bills/${billNumber}`)
+    // Live data, not the phone's saved copy -- this screen edits the bill.
+    getFresh(`/api/bills/${billNumber}`)
       .then(async (res) => (res.ok ? await res.json() : null))
-      .then(setDetail);
-    fetch("/api/inventory?status=In Stock")
+      .then(setDetail)
+      .catch(() => setDetail(null));
+    getFresh("/api/inventory?status=In Stock")
       .then((r) => r.json())
-      .then((d) => setInStockSarees(d.items ?? []));
+      .then((d) => setInStockSarees(d.items ?? []))
+      .catch(() => setInStockSarees([]));
   }, [billNumber]);
 
   if (detail === undefined || inStockSarees === null) {
@@ -157,7 +161,7 @@ export default function EditBillPage() {
       const collectedNow = netDelta > 0 ? settleAmount : 0;
       const refundedNow = netDelta < 0 ? settleAmount : 0;
 
-      const res = await fetch(`/api/bills/${billNumber}/revise`, {
+      const res = await apiSend(`/api/bills/${billNumber}/revise`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -165,6 +169,11 @@ export default function EditBillPage() {
           exchanges,
           collected_now: collectedNow,
           refunded_now: refundedNow,
+          expected: {
+            total_amount: detail!.bill.total_amount,
+            amount_paid: detail!.bill.amount_paid,
+            bill_status: detail!.bill.bill_status,
+          },
         }),
       });
       if (!res.ok) {
@@ -215,7 +224,9 @@ export default function EditBillPage() {
                   {item.photo_url && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={photoProxySrc(item.photo_url)}
+                      src={photoProxySrc(item.photo_url, 200)}
+                      loading="lazy"
+                      decoding="async"
                       alt={item.saree_code}
                       className="h-full w-full object-cover"
                     />
@@ -254,7 +265,9 @@ export default function EditBillPage() {
                         {target.saree.photo_url && (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
-                            src={photoProxySrc(target.saree.photo_url)}
+                            src={photoProxySrc(target.saree.photo_url, 200)}
+                            loading="lazy"
+                            decoding="async"
                             alt={target.saree.saree_code}
                             className="h-full w-full object-cover"
                           />
@@ -301,7 +314,9 @@ export default function EditBillPage() {
                             {s.photo_url && (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img
-                                src={photoProxySrc(s.photo_url)}
+                                src={photoProxySrc(s.photo_url, 200)}
+                                loading="lazy"
+                                decoding="async"
                                 alt={s.saree_code}
                                 className="h-full w-full object-cover"
                               />

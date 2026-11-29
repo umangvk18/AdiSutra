@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
+import { withRequestFreshness } from "@/lib/google/sheets";
 import { listBills, createBill } from "@/lib/google/bills";
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!(await isAuthenticated())) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const bills = await listBills();
+  const bills = await withRequestFreshness(request, listBills);
   return NextResponse.json({ bills });
 }
 

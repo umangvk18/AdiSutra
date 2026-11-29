@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AttributeSelect } from "@/components/AttributeSelect";
 import type { AttributesByType } from "@/lib/types";
 import { compressImageFile } from "@/lib/clientImage";
+import { loadCached, apiSend } from "@/lib/clientCache";
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -33,13 +34,13 @@ export default function AddSareePage() {
   const [savedCode, setSavedCode] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/attributes")
-      .then((r) => r.json())
-      .then((d) => setAttributes(d.attributes ?? {}));
+    return loadCached<{ attributes: AttributesByType }>("/api/attributes", (d) =>
+      setAttributes(d?.attributes ?? {})
+    );
   }, []);
 
   async function addAttribute(attribute_type: string, value: string) {
-    const res = await fetch("/api/attributes", {
+    const res = await apiSend("/api/attributes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ attribute_type, value }),
@@ -98,7 +99,7 @@ export default function AddSareePage() {
       form.set("selling_price", sellingPrice);
       form.set("date_received", dateReceived);
 
-      const res = await fetch("/api/inventory", { method: "POST", body: form });
+      const res = await apiSend("/api/inventory", { method: "POST", body: form });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to save saree");

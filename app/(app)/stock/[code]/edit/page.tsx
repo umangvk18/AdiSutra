@@ -6,6 +6,7 @@ import { AttributeSelect } from "@/components/AttributeSelect";
 import type { AttributesByType, Saree } from "@/lib/types";
 import { compressImageFile } from "@/lib/clientImage";
 import { photoProxySrc } from "@/lib/photoUrl";
+import { loadCached, getFresh, apiSend } from "@/lib/clientCache";
 
 export default function EditSareePage() {
   const { code } = useParams<{ code: string }>();
@@ -31,14 +32,16 @@ export default function EditSareePage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/attributes")
-      .then((r) => r.json())
-      .then((d) => setAttributes(d.attributes ?? {}));
+    return loadCached<{ attributes: AttributesByType }>("/api/attributes", (d) =>
+      setAttributes(d?.attributes ?? {})
+    );
   }, []);
 
   useEffect(() => {
-    fetch(`/api/inventory/${code}`)
+    // Live data, not the phone's saved copy -- this screen edits the saree.
+    getFresh(`/api/inventory/${code}`)
       .then(async (res) => (res.ok ? (await res.json()).saree : null))
+      .catch(() => null)
       .then((s: Saree | null) => {
         setSaree(s);
         if (s) {
@@ -56,7 +59,7 @@ export default function EditSareePage() {
   }, [code]);
 
   async function addAttribute(attribute_type: string, value: string) {
-    const res = await fetch("/api/attributes", {
+    const res = await apiSend("/api/attributes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ attribute_type, value }),
@@ -111,8 +114,26 @@ export default function EditSareePage() {
       form.set("cost_price", costPrice);
       form.set("selling_price", sellingPrice);
       form.set("date_received", dateReceived);
+      if (saree) {
+        // What this phone loaded -- the server refuses the save if someone
+        // else changed the saree since.
+        form.set(
+          "expected",
+          JSON.stringify({
+            photo_url: saree.photo_url,
+            region: saree.region,
+            vendor: saree.vendor,
+            material: saree.material,
+            design_type: saree.design_type,
+            color: saree.color,
+            cost_price: saree.cost_price,
+            selling_price: saree.selling_price,
+            date_received: saree.date_received,
+          })
+        );
+      }
 
-      const res = await fetch(`/api/inventory/${code}`, { method: "PATCH", body: form });
+      const res = await apiSend(`/api/inventory/${code}`, { method: "PATCH", body: form });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error ?? "Failed to update saree");

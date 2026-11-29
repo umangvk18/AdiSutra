@@ -4,15 +4,16 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Customer } from "@/lib/types";
 import { fullName } from "@/lib/customerName";
+import { loadCached } from "@/lib/clientCache";
 
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[] | null>(null);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    fetch("/api/customers")
-      .then((r) => r.json())
-      .then((d) => setCustomers(d.customers ?? []));
+    return loadCached<{ customers: Customer[] }>("/api/customers", (d) =>
+      setCustomers(d?.customers ?? [])
+    );
   }, []);
 
   const filtered = (customers ?? []).filter((c) => {

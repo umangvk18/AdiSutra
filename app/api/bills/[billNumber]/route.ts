@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
+import { withRequestFreshness } from "@/lib/google/sheets";
 import { getBillDetail } from "@/lib/google/bills";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ billNumber: string }> }
 ) {
   if (!(await isAuthenticated())) {
@@ -11,7 +12,7 @@ export async function GET(
   }
 
   const { billNumber } = await params;
-  const detail = await getBillDetail(billNumber);
+  const detail = await withRequestFreshness(request, () => getBillDetail(billNumber));
   if (!detail) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }

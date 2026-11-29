@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { Expense } from "@/lib/types";
+import { loadCached, apiSend } from "@/lib/clientCache";
 
 function today() {
   return new Date().toISOString().slice(0, 10);
@@ -20,13 +21,13 @@ export function ExpensesView() {
   const [error, setError] = useState<string | null>(null);
 
   function load() {
-    fetch("/api/expenses")
-      .then((r) => r.json())
-      .then((d) => setExpenses(d.expenses ?? []));
+    return loadCached<{ expenses: Expense[] }>("/api/expenses", (d) =>
+      setExpenses(d?.expenses ?? [])
+    );
   }
 
   useEffect(() => {
-    load();
+    return load();
   }, []);
 
   const canSubmit = name.trim() && Number(amount) > 0 && date;
@@ -35,7 +36,7 @@ export function ExpensesView() {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch("/api/expenses", {
+      const res = await apiSend("/api/expenses", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date, name, amount: Number(amount), notes }),

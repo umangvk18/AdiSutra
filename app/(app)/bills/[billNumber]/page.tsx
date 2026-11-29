@@ -8,6 +8,7 @@ import { photoProxySrc } from "@/lib/photoUrl";
 import { BillImageActions } from "@/components/BillImageActions";
 import type { BillImageItem } from "@/lib/renderBillImage";
 import { fullName } from "@/lib/customerName";
+import { loadCached, apiSend } from "@/lib/clientCache";
 
 export default function BillDetailPage() {
   const { billNumber } = useParams<{ billNumber: string }>();
@@ -24,13 +25,11 @@ export default function BillDetailPage() {
   const [correctError, setCorrectError] = useState<string | null>(null);
 
   function loadDetail() {
-    fetch(`/api/bills/${billNumber}`)
-      .then(async (res) => (res.ok ? await res.json() : null))
-      .then(setDetail);
+    return loadCached<BillDetail>(`/api/bills/${billNumber}`, setDetail);
   }
 
   useEffect(() => {
-    loadDetail();
+    return loadDetail();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [billNumber]);
 
@@ -55,7 +54,7 @@ export default function BillDetailPage() {
     setLoggingPayment(true);
     setPaymentError(null);
     try {
-      const res = await fetch(`/api/bills/${billNumber}/payment`, {
+      const res = await apiSend(`/api/bills/${billNumber}/payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount }),
@@ -84,7 +83,7 @@ export default function BillDetailPage() {
     setCorrectingPayment(true);
     setCorrectError(null);
     try {
-      const res = await fetch(`/api/bills/${billNumber}/correct-payment`, {
+      const res = await apiSend(`/api/bills/${billNumber}/correct-payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount_paid: amount }),
@@ -273,7 +272,9 @@ export default function BillDetailPage() {
                 {item.photo_url && (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={photoProxySrc(item.photo_url)}
+                    src={photoProxySrc(item.photo_url, 200)}
+                    loading="lazy"
+                    decoding="async"
                     alt={item.saree_code}
                     className="h-full w-full object-cover"
                   />

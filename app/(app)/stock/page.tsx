@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Saree, AttributesByType } from "@/lib/types";
 import { photoProxySrc } from "@/lib/photoUrl";
+import { loadCached } from "@/lib/clientCache";
 
 type SortOption = "newest" | "oldest" | "id_asc" | "id_desc";
 
@@ -23,27 +24,23 @@ export default function StockPage() {
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    return loadCached<{ attributes: AttributesByType }>("/api/attributes", (d) =>
+      setAttributes(d?.attributes ?? {})
+    );
+  }, []);
+
+  useEffect(() => {
     const params = new URLSearchParams();
     if (status) params.set("status", status);
     if (region) params.set("region", region);
     if (material) params.set("material", material);
     if (designType) params.set("design_type", designType);
     if (vendor) params.set("vendor", vendor);
-    const res = await fetch(`/api/inventory?${params.toString()}`);
-    const data = await res.json();
-    setItems(data.items ?? []);
+    return loadCached<{ items: Saree[] }>(`/api/inventory?${params.toString()}`, (d) =>
+      setItems(d?.items ?? [])
+    );
   }, [status, region, material, designType, vendor]);
-
-  useEffect(() => {
-    fetch("/api/attributes")
-      .then((r) => r.json())
-      .then((d) => setAttributes(d.attributes ?? {}));
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   const searched = (items ?? []).filter((item) => {
     const q = query.trim().toLowerCase();
@@ -150,7 +147,9 @@ export default function StockPage() {
                   {item.photo_url && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={photoProxySrc(item.photo_url)}
+                      src={photoProxySrc(item.photo_url, 400)}
+                      loading="lazy"
+                      decoding="async"
                       alt={item.saree_code}
                       className="h-full w-full object-cover"
                     />

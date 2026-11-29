@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Saree } from "@/lib/types";
 import { photoProxySrc } from "@/lib/photoUrl";
+import { loadCached } from "@/lib/clientCache";
 
 export default function SareeDetailPage() {
   const { code } = useParams<{ code: string }>();
@@ -12,9 +13,7 @@ export default function SareeDetailPage() {
   const [saree, setSaree] = useState<Saree | null | undefined>(undefined);
 
   useEffect(() => {
-    fetch(`/api/inventory/${code}`)
-      .then(async (res) => (res.ok ? (await res.json()).saree : null))
-      .then(setSaree);
+    return loadCached<{ saree: Saree }>(`/api/inventory/${code}`, (d) => setSaree(d?.saree ?? null));
   }, [code]);
 
   if (saree === undefined) {
