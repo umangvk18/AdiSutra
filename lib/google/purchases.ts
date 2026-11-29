@@ -1,5 +1,5 @@
 import "server-only";
-import { readSheet, appendRowWithGeneratedId } from "./sheets";
+import { readSheet, appendRowWithGeneratedId, updateRowsByKey, withFreshReads } from "./sheets";
 import { SHEET } from "./config";
 import { listInventory } from "./inventory";
 import type { Purchase, PurchaseSummary, PurchaseDetail, Saree } from "../types";
@@ -77,4 +77,32 @@ export async function createPurchase(input: NewPurchaseInput): Promise<Purchase>
     notes: input.notes,
   }));
   return parsePurchase(row as unknown as Record<string, string>);
+}
+
+/**
+ * Links sarees that were added before (or without) a purchase to this one,
+ * in a single write. Refuses -- writing nothing -- if any saree doesn't
+ * exist or is already linked to a different purchase.
+ */
+export function linkSareesToPurchase(purchaseId: string, codes: string[]): Promise<number> {
+  return withFreshReads(async () => {
+    const unique = [...new Set(codes)];
+    if (unique.length === 0) throw new Error("Pick at least one saree");
+    const [purchase, inventory] = await Promise.all([getPurchase(purchaseId), listInventory()]);
+    if (!purchase) throw new Error(`Purchase ${purchaseId} not found`);
+    const byCode = new Map(inventory.map((s) => [s.saree_code, s]));
+    for (const code of unique) {
+      const saree = byCode.get(code);
+      if (!saree) throw new Error(`Saree ${code} not found`);
+      if (saree.purchase_id && saree.purchase_id !== purchaseId) {
+        throw new Error(`${code} is already linked to ${saree.purchase_id}`);
+      }
+    }
+    await updateRowsByKey(
+      SHEET.Inventory,
+      "saree_code",
+      unique.map((code) => ({ key: code, patch: { purchase_id: purchaseId } }))
+    );
+    return unique.length;
+  });
 }

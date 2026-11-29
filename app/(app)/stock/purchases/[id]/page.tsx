@@ -7,15 +7,18 @@ import type { PurchaseDetail } from "@/lib/types";
 import { photoProxySrc } from "@/lib/photoUrl";
 import { loadCached } from "@/lib/clientCache";
 import { PurchaseProgress } from "@/components/PurchaseProgress";
+import { LinkSareesSheet } from "@/components/LinkSareesSheet";
 
 export default function PurchaseDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [detail, setDetail] = useState<PurchaseDetail | null | undefined>(undefined);
+  const [linking, setLinking] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     return loadCached<PurchaseDetail>(`/api/purchases/${id}`, setDetail);
-  }, [id]);
+  }, [id, reloadKey]);
 
   if (detail === undefined) {
     return <p className="p-8 text-center text-sage-dark/60">Loading...</p>;
@@ -81,6 +84,12 @@ export default function PurchaseDetailPage() {
         >
           + Add Saree to this Purchase
         </Link>
+        <button
+          onClick={() => setLinking(true)}
+          className="-mt-2 rounded-2xl border-2 border-sage py-3 text-center font-medium text-sage"
+        >
+          🔗 Link Sarees I Already Added
+        </button>
 
         {sarees.length > 0 && (
           <div>
@@ -116,6 +125,17 @@ export default function PurchaseDetailPage() {
           </div>
         )}
       </div>
+
+      {linking && (
+        <LinkSareesSheet
+          purchase={purchase}
+          onClose={() => setLinking(false)}
+          onLinked={() => {
+            setLinking(false);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -5,6 +5,10 @@ import Link from "next/link";
 import type { Saree, AttributesByType } from "@/lib/types";
 import { photoProxySrc } from "@/lib/photoUrl";
 import { loadCached } from "@/lib/clientCache";
+import { ShareSareesSheet } from "@/components/ShareSareesSheet";
+
+// WhatsApp accepts at most 30 photos in one share.
+const MAX_SHARE = 30;
 
 type SortOption = "newest" | "oldest" | "id_asc" | "id_desc";
 
@@ -25,6 +29,15 @@ export default function StockPage() {
   const [vendor, setVendor] = useState("");
   const [query, setQuery] = useState("");
   const [sortBy, setSortBy] = useState<SortOption>("newest");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+
+  // Select mode (for sharing on WhatsApp). Keyed by code, holding the saree
+  // itself so a selection survives changing filters.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Map<string, Saree>>(new Map());
+  const [sharing, setSharing] = useState(false);
+  const [selectNote, setSelectNote] = useState<string | null>(null);
 
   useEffect(() => {
     return loadCached<{ attributes: AttributesByType }>("/api/attributes", (d) =>
@@ -46,7 +59,12 @@ export default function StockPage() {
     });
   }, [status, region, material, designType, vendor, retryKey]);
 
+  const min = minPrice === "" ? null : Number(minPrice);
+  const max = maxPrice === "" ? null : Number(maxPrice);
+
   const searched = (items ?? []).filter((item) => {
+    if (min !== null && item.selling_price < min) return false;
+    if (max !== null && item.selling_price > max) return false;
     const q = query.trim().toLowerCase();
     if (!q) return true;
     const codeDigits = item.saree_code.replace(/\D/g, "");
@@ -74,20 +92,78 @@ export default function StockPage() {
     }
   });
 
+  function toggleSelected(item: Saree) {
+    setSelectNote(null);
+    if (!selected.has(item.saree_code) && selected.size >= MAX_SHARE) {
+      setSelectNote(`WhatsApp allows up to ${MAX_SHARE} photos at a time.`);
+      return;
+    }
+    setSelected((prev) => {
+      const next = new Map(prev);
+      if (next.has(item.saree_code)) next.delete(item.saree_code);
+      else next.set(item.saree_code, item);
+      return next;
+    });
+  }
+
+  function selectAllShown() {
+    const next = new Map(selected);
+    let capped = false;
+    for (const item of displayedItems) {
+      if (next.has(item.saree_code)) continue;
+      if (next.size >= MAX_SHARE) {
+        capped = true;
+        break;
+      }
+      next.set(item.saree_code, item);
+    }
+    setSelected(next);
+    setSelectNote(
+      capped ? `Selected ${MAX_SHARE} -- WhatsApp allows up to ${MAX_SHARE} photos at a time.` : null
+    );
+  }
+
+  function exitSelectMode() {
+    setSelectMode(false);
+    setSelected(new Map());
+    setSelectNote(null);
+  }
+
   const selectClass =
     "rounded-lg border border-gold/30 bg-white px-3 py-2 text-sm text-sage-dark";
 
   return (
-    <div className="flex flex-1 flex-col pb-24">
+    <div className={`flex flex-1 flex-col ${selectMode ? "pb-44" : "pb-24"}`}>
       <header className="flex items-center p-4 pb-2">
         <h1 className="font-serif text-2xl text-sage">Stock</h1>
-        <Link
-          href="/stock/purchases"
-          className="ml-auto rounded-full border border-gold/30 bg-white px-3 py-1.5 text-sm text-sage-dark"
-        >
-          🧾 Purchases
-        </Link>
+        <div className="ml-auto flex gap-2">
+          <button
+            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+            className={`rounded-full border px-3 py-1.5 text-sm ${
+              selectMode
+                ? "border-sage bg-sage text-cream"
+                : "border-gold/30 bg-white text-sage-dark"
+            }`}
+          >
+            {selectMode ? "Done" : "☑ Select"}
+          </button>
+          <Link
+            href="/stock/purchases"
+            className="rounded-full border border-gold/30 bg-white px-3 py-1.5 text-sm text-sage-dark"
+          >
+            🧾 Purchases
+          </Link>
+        </div>
       </header>
+
+      {selectMode && (
+        <div className="mx-4 mb-2 flex items-center justify-between rounded-xl bg-sage/10 px-3 py-2 text-sm text-sage-dark">
+          <span>Tap sarees to pick them for WhatsApp</span>
+          <button onClick={selectAllShown} className="font-medium text-sage underline">
+            Select all shown
+          </button>
+        </div>
+      )}
 
       <div className="px-4 pb-2">
         <input
@@ -138,7 +214,45 @@ export default function StockPage() {
           <option value="id_asc">ID: Low to High</option>
           <option value="id_desc">ID: High to Low</option>
         </select>
+        <div className="flex items-center gap-1">
+          <input
+            type="number"
+            inputMode="numeric"
+            value={minPrice}
+            onChange={(e) => setMinPrice(e.target.value)}
+            placeholder="₹ Min"
+            aria-label="Minimum price"
+            className={`${selectClass} w-24`}
+          />
+          <span className="text-sage-dark/50">–</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            value={maxPrice}
+            onChange={(e) => setMaxPrice(e.target.value)}
+            placeholder="₹ Max"
+            aria-label="Maximum price"
+            className={`${selectClass} w-24`}
+          />
+          {(minPrice || maxPrice) && (
+            <button
+              onClick={() => {
+                setMinPrice("");
+                setMaxPrice("");
+              }}
+              className="px-1 text-lg text-sage-dark/50"
+              aria-label="Clear price range"
+            >
+              ×
+            </button>
+          )}
+        </div>
       </div>
+      {items !== null && !loadFailed && (
+        <p className="px-4 pb-2 text-xs text-sage-dark/50">
+          {displayedItems.length} saree{displayedItems.length === 1 ? "" : "s"}
+        </p>
+      )}
 
       <div className="flex-1 px-4">
         {loadFailed ? (
@@ -160,11 +274,20 @@ export default function StockPage() {
           <p className="p-8 text-center text-sage-dark/60">No sarees match.</p>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {displayedItems.map((item) => (
+            {displayedItems.map((item) => {
+              const isSelected = selected.has(item.saree_code);
+              return (
               <Link
                 key={item.saree_code}
                 href={`/stock/${item.saree_code}`}
-                className="overflow-hidden rounded-2xl border border-gold/20 bg-white shadow-sm"
+                onClick={(e) => {
+                  if (!selectMode) return;
+                  e.preventDefault();
+                  toggleSelected(item);
+                }}
+                className={`overflow-hidden rounded-2xl border bg-white shadow-sm ${
+                  isSelected ? "border-sage ring-2 ring-sage" : "border-gold/20"
+                }`}
               >
                 <div className="relative h-36 w-full bg-blush/30">
                   {item.photo_url && (
@@ -184,6 +307,17 @@ export default function StockPage() {
                   >
                     {item.status}
                   </span>
+                  {selectMode && (
+                    <span
+                      className={`absolute left-1 top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 text-sm font-bold ${
+                        isSelected
+                          ? "border-sage bg-sage text-cream"
+                          : "border-white bg-black/20 text-transparent"
+                      }`}
+                    >
+                      ✓
+                    </span>
+                  )}
                 </div>
                 <div className="p-2">
                   <p className="text-xs font-semibold text-sage-dark">{item.saree_code}</p>
@@ -195,18 +329,58 @@ export default function StockPage() {
                   </p>
                 </div>
               </Link>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
-      <Link
-        href="/stock/add"
-        className="fixed bottom-24 right-4 flex h-14 w-14 items-center justify-center rounded-full bg-terracotta text-3xl leading-none text-cream shadow-lg"
-        aria-label="Add Saree"
-      >
-        +
-      </Link>
+      {selectMode ? (
+        <div className="fixed bottom-20 left-0 right-0 z-20 px-4">
+          {selectNote && (
+            <p className="mb-2 rounded-lg bg-white/95 px-3 py-1 text-center text-xs text-terracotta shadow">
+              {selectNote}
+            </p>
+          )}
+          <div className="flex items-center gap-2 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-gold/30">
+            <span className="flex-1 pl-2 text-sm text-sage-dark">{selected.size} selected</span>
+            {selected.size > 0 && (
+              <button
+                onClick={() => setSelected(new Map())}
+                className="rounded-xl px-3 py-2 text-sm text-sage-dark/70"
+              >
+                Clear
+              </button>
+            )}
+            <button
+              onClick={() => setSharing(true)}
+              disabled={selected.size === 0}
+              className="rounded-xl bg-[#25D366] px-4 py-2 font-medium text-white disabled:opacity-40"
+            >
+              Share on WhatsApp
+            </button>
+          </div>
+        </div>
+      ) : (
+        <Link
+          href="/stock/add"
+          className="fixed bottom-24 right-4 flex h-14 w-14 items-center justify-center rounded-full bg-terracotta text-3xl leading-none text-cream shadow-lg"
+          aria-label="Add Saree"
+        >
+          +
+        </Link>
+      )}
+
+      {sharing && (
+        <ShareSareesSheet
+          sarees={[...selected.values()]}
+          onClose={() => setSharing(false)}
+          onShared={() => {
+            setSharing(false);
+            exitSelectMode();
+          }}
+        />
+      )}
     </div>
   );
 }
