@@ -15,6 +15,8 @@ function sareeIdNumber(code: string): number {
 
 export default function StockPage() {
   const [items, setItems] = useState<Saree[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
   const [attributes, setAttributes] = useState<AttributesByType>({});
   const [status, setStatus] = useState("In Stock");
   const [region, setRegion] = useState("");
@@ -37,10 +39,12 @@ export default function StockPage() {
     if (material) params.set("material", material);
     if (designType) params.set("design_type", designType);
     if (vendor) params.set("vendor", vendor);
-    return loadCached<{ items: Saree[] }>(`/api/inventory?${params.toString()}`, (d) =>
-      setItems(d?.items ?? [])
-    );
-  }, [status, region, material, designType, vendor]);
+    return loadCached<{ items: Saree[] }>(`/api/inventory?${params.toString()}`, (d) => {
+      // null = the server couldn't be reached / errored: say so, never pretend the stock is empty.
+      setLoadFailed(d === null);
+      setItems(d?.items ?? null);
+    });
+  }, [status, region, material, designType, vendor, retryKey]);
 
   const searched = (items ?? []).filter((item) => {
     const q = query.trim().toLowerCase();
@@ -131,7 +135,20 @@ export default function StockPage() {
       </div>
 
       <div className="flex-1 px-4">
-        {items === null ? (
+        {loadFailed ? (
+          <div className="flex flex-col items-center gap-3 p-8 text-center text-sage-dark/70">
+            <p>Couldn&apos;t load your stock right now. Your data is safe in the Google Sheet.</p>
+            <button
+              onClick={() => {
+                setLoadFailed(false);
+                setRetryKey((k) => k + 1);
+              }}
+              className="rounded-full bg-sage px-4 py-2 text-sm text-cream"
+            >
+              Try again
+            </button>
+          </div>
+        ) : items === null ? (
           <p className="p-8 text-center text-sage-dark/60">Loading...</p>
         ) : displayedItems.length === 0 ? (
           <p className="p-8 text-center text-sage-dark/60">No sarees match.</p>

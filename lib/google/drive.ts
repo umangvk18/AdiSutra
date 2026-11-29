@@ -1,6 +1,5 @@
 import "server-only";
 import { Readable } from "stream";
-import sharp from "sharp";
 import { getDriveClient } from "./auth";
 import { getDriveFolderId } from "./config";
 
@@ -22,11 +21,21 @@ export async function uploadSareePhoto(
 ): Promise<string> {
   const folderId = getDriveFolderId();
 
-  const compressed = await sharp(fileBuffer)
-    .rotate()
-    .resize({ width: 1200, withoutEnlargement: true })
-    .jpeg({ quality: 80 })
-    .toBuffer();
+  // sharp is loaded only here (not at module load), so a sharp problem on
+  // the host can never take down routes that merely import this file. The
+  // phone already resizes/re-encodes to JPEG before upload (lib/clientImage.ts),
+  // so if sharp is unavailable we upload that as-is.
+  let compressed: Buffer = fileBuffer;
+  try {
+    const sharp = (await import("sharp")).default;
+    compressed = await sharp(fileBuffer)
+      .rotate()
+      .resize({ width: 1200, withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+  } catch (err) {
+    console.error("sharp unavailable, uploading photo uncompressed:", err);
+  }
 
   const drive = getDriveClient();
   const created = await drive.files.create({

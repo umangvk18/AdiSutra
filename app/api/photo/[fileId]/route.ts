@@ -1,5 +1,4 @@
 import { Readable } from "stream";
-import sharp from "sharp";
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
 import { getDriveClient } from "@/lib/google/auth";
@@ -29,14 +28,25 @@ export async function GET(
       { fileId, alt: "media" },
       { responseType: "arraybuffer" }
     );
-    const thumb = await sharp(Buffer.from(fileRes.data as ArrayBuffer))
-      .rotate()
-      .resize({ width, withoutEnlargement: true })
-      .jpeg({ quality: 72 })
-      .toBuffer();
-    return new Response(new Uint8Array(thumb), {
-      headers: { "Content-Type": "image/jpeg", "Cache-Control": CACHE_HEADER },
-    });
+    const original = Buffer.from(fileRes.data as ArrayBuffer);
+    try {
+      // Loaded lazily so a sharp problem on the host can't break this route.
+      const sharp = (await import("sharp")).default;
+      const thumb = await sharp(original)
+        .rotate()
+        .resize({ width, withoutEnlargement: true })
+        .jpeg({ quality: 72 })
+        .toBuffer();
+      return new Response(new Uint8Array(thumb), {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": CACHE_HEADER },
+      });
+    } catch (err) {
+      console.error("thumbnail failed, serving full photo:", err);
+      // Short cache so real thumbnails take over once this is fixed.
+      return new Response(new Uint8Array(original), {
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=300" },
+      });
+    }
   }
 
   const fileRes = await drive.files.get(
