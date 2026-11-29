@@ -1,7 +1,7 @@
 import { Readable } from "stream";
 import { NextResponse } from "next/server";
 import { isAuthenticated } from "@/lib/session";
-import { getDriveClient } from "@/lib/google/auth";
+import { getDriveClient, getGoogleAccessToken } from "@/lib/google/auth";
 
 // Allowed thumbnail widths (?w=...). Anything else gets the full photo.
 const THUMB_WIDTHS = new Set([200, 400]);
@@ -24,6 +24,29 @@ export async function GET(
   const drive = getDriveClient();
 
   if (THUMB_WIDTHS.has(width)) {
+    // 1) Google Drive's own thumbnail -- small, fast, and needs no image
+    //    library on our server (sharp doesn't load on Vercel).
+    try {
+      const meta = await drive.files.get({ fileId, fields: "thumbnailLink" });
+      const link = meta.data.thumbnailLink;
+      if (link && /=s\d+$/.test(link)) {
+        const res = await fetch(link.replace(/=s\d+$/, `=s${width}`), {
+          headers: { Authorization: `Bearer ${await getGoogleAccessToken()}` },
+        });
+        if (res.ok) {
+          return new Response(await res.arrayBuffer(), {
+            headers: {
+              "Content-Type": res.headers.get("content-type") ?? "image/jpeg",
+              "Cache-Control": CACHE_HEADER,
+            },
+          });
+        }
+      }
+    } catch (err) {
+      console.error("Drive thumbnail failed, trying sharp:", err);
+    }
+
+    // 2) Resize it ourselves (works locally; not on Vercel today).
     const fileRes = await drive.files.get(
       { fileId, alt: "media" },
       { responseType: "arraybuffer" }
@@ -42,9 +65,9 @@ export async function GET(
       });
     } catch (err) {
       console.error("thumbnail failed, serving full photo:", err);
-      // Short cache so real thumbnails take over once this is fixed.
+      // 3) Full photo. Short cache so a real thumbnail takes over later.
       return new Response(new Uint8Array(original), {
-        headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=300" },
+        headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" },
       });
     }
   }

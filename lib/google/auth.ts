@@ -17,19 +17,34 @@ function getOAuth2Client() {
   return client;
 }
 
+let oauthClient: ReturnType<typeof getOAuth2Client> | undefined;
+
+/** One shared OAuth client, so Sheets, Drive and raw fetches reuse the same access token. */
+function getSharedAuth() {
+  if (!oauthClient) oauthClient = getOAuth2Client();
+  return oauthClient;
+}
+
+/** A current access token, for calling Google URLs directly with fetch(). */
+export async function getGoogleAccessToken(): Promise<string> {
+  const { token } = await getSharedAuth().getAccessToken();
+  if (!token) throw new Error("Could not get a Google access token");
+  return token;
+}
+
 let sheets: ReturnType<typeof google.sheets> | undefined;
 let drive: ReturnType<typeof google.drive> | undefined;
 
 export function getSheetsClient() {
   if (!sheets) {
-    sheets = google.sheets({ version: "v4", auth: getOAuth2Client() });
+    sheets = google.sheets({ version: "v4", auth: getSharedAuth() });
   }
   return sheets;
 }
 
 export function getDriveClient() {
   if (!drive) {
-    drive = google.drive({ version: "v3", auth: getOAuth2Client() });
+    drive = google.drive({ version: "v3", auth: getSharedAuth() });
   }
   return drive;
 }
