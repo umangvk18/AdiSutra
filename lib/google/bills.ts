@@ -12,6 +12,7 @@ import { listInventory, getAverageInventoryDays, ConflictError } from "./invento
 import { getCustomerById, listCustomers } from "./customers";
 import { getMonthExpenseTotal, getExpensesForBill, createExpenses } from "./expenses";
 import { fullName } from "../customerName";
+import { listPastSales } from "./pastSales";
 import type {
   Bill,
   BillItem,
@@ -179,8 +180,11 @@ const MONTH_LABELS = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/** Trailing 12 months of sales (active bills only), oldest to newest. */
-function computeMonthlySales(activeBills: Bill[]): MonthlySales[] {
+/** Trailing 12 months of sales (active bills + Past Sales totals), oldest to newest. */
+function computeMonthlySales(
+  activeBills: Bill[],
+  pastSales: { month: string; net_sales: number }[]
+): MonthlySales[] {
   const now = new Date();
   const months: { key: string; label: string }[] = [];
   for (let i = 11; i >= 0; i--) {
@@ -194,6 +198,9 @@ function computeMonthlySales(activeBills: Bill[]): MonthlySales[] {
     const key = bill.date.slice(0, 7);
     totalsByMonth.set(key, (totalsByMonth.get(key) ?? 0) + bill.total_amount);
   }
+  for (const p of pastSales) {
+    totalsByMonth.set(p.month, (totalsByMonth.get(p.month) ?? 0) + p.net_sales);
+  }
 
   return months.map((m) => ({
     month: m.label,
@@ -203,11 +210,12 @@ function computeMonthlySales(activeBills: Bill[]): MonthlySales[] {
 
 /** Section 6.1: Home tab's daily-glance stats, all computed live. */
 export async function getHomeSummary(): Promise<HomeSummary> {
-  const [bills, customers, monthExpenses, avgInventoryDays] = await Promise.all([
+  const [bills, customers, monthExpenses, avgInventoryDays, pastSales] = await Promise.all([
     listBills(),
     listCustomers(),
     getMonthExpenseTotal(),
     getAverageInventoryDays(),
+    listPastSales(),
   ]);
   const customerById = new Map(customers.map((c) => [c.customer_id, c]));
 
@@ -221,7 +229,7 @@ export async function getHomeSummary(): Promise<HomeSummary> {
   const monthSales = activeBills
     .filter((b) => b.date.startsWith(monthPrefix))
     .reduce((sum, b) => sum + b.total_amount, 0);
-  const monthlySales = computeMonthlySales(activeBills);
+  const monthlySales = computeMonthlySales(activeBills, pastSales);
 
   const dueBills = bills.filter((b) => b.amount_due > 0);
   const totalPendingDues = dueBills.reduce((sum, b) => sum + b.amount_due, 0);

@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import type { PnlReport } from "@/lib/types";
 import { loadCached } from "@/lib/clientCache";
+import { PastSalesEditor } from "@/components/PastSalesEditor";
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthName = (m: string) => MONTH_NAMES[Number(m.slice(5, 7)) - 1];
 
 type PeriodKey = "month" | "lastMonth" | "3months" | "fy" | "all" | "custom";
 
@@ -48,6 +52,7 @@ export function PnlView() {
   const [customFrom, setCustomFrom] = useState(() => periodRange("month").from);
   const [customTo, setCustomTo] = useState(() => ymd(new Date()));
   const [report, setReport] = useState<PnlReport | null | undefined>(undefined);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const range = period === "custom" ? { from: customFrom, to: customTo } : periodRange(period);
   const validRange = range.from && range.to && range.from <= range.to;
@@ -55,7 +60,7 @@ export function PnlView() {
   useEffect(() => {
     if (!validRange) return;
     return loadCached<PnlReport>(`/api/pnl?from=${range.from}&to=${range.to}`, setReport);
-  }, [range.from, range.to, validRange]);
+  }, [range.from, range.to, validRange, reloadKey]);
 
   const line = (
     label: string,
@@ -175,6 +180,12 @@ export function PnlView() {
             })}
           </div>
 
+          {report.pastMonths.length > 0 && (
+            <p className="rounded-xl bg-sage/10 px-3 py-2 text-xs text-sage-dark/80">
+              Includes {rupees(report.pastNetSales)} of sales from before the app (
+              {report.pastMonths.map(monthName).join(", ")}), entered as monthly totals.
+            </p>
+          )}
           {report.uncollected > 0 && (
             <p className="rounded-xl bg-gold/10 px-3 py-2 text-xs text-sage-dark/80">
               Includes {rupees(report.uncollected)} from these bills that customers still owe.
@@ -188,6 +199,8 @@ export function PnlView() {
           )}
         </>
       )}
+
+      <PastSalesEditor onSaved={() => setReloadKey((k) => k + 1)} />
     </div>
   );
 }

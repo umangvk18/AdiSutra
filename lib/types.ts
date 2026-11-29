@@ -135,6 +135,16 @@ export type Expense = {
   category: ExpenseCategory;
 };
 
+/** Monthly sales total entered by hand for a month before the app existed. */
+export type PastSale = {
+  month: string; // YYYY-MM
+  net_sales: number; // what customers paid
+  discounts: number;
+  cost_of_sarees: number;
+  sarees_sold: number; // 0 if not known
+  notes: string;
+};
+
 export type PnlLine = { label: string; amount: number };
 
 /** Profit & loss for a date range. All amounts in rupees. */
@@ -153,4 +163,6 @@ export type PnlReport = {
   netProfit: number;
   uncollected: number; // part of netSales still due from customers
   sareesMissingCost: number; // sold sarees with no cost price recorded
+  pastMonths: string[]; // YYYY-MM months included from Past Sales totals
+  pastNetSales: number; // part of netSales that came from those totals
 };

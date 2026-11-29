@@ -20,6 +20,7 @@ export const SHEET = {
   Attributes: "Attributes",
   Expenses: "Expenses",
   Purchases: "Purchases",
+  PastSales: "Past_Sales",
 } as const;
 
 export type SheetName = (typeof SHEET)[keyof typeof SHEET];
@@ -89,6 +90,9 @@ export const HEADERS: Record<SheetName, readonly string[]> = {
     "bill_file_url",
     "notes",
   ],
+  // Monthly totals for sales made before the app existed (no bills for
+  // them). month is YYYY-MM. Added into the P&L and the sales chart.
+  [SHEET.PastSales]: ["month", "net_sales", "discounts", "cost_of_sarees", "sarees_sold", "notes"],
 };
 
 export const ATTRIBUTE_SEED: { attribute_type: string; value: string }[] = [

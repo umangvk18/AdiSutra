@@ -24,6 +24,7 @@ const SHEET_NAMES = [
   "Attributes",
   "Expenses",
   "Purchases",
+  "Past_Sales",
 ] as const;
 
 const HEADERS: Record<(typeof SHEET_NAMES)[number], string[]> = {
@@ -72,6 +73,7 @@ const HEADERS: Record<(typeof SHEET_NAMES)[number], string[]> = {
     "bill_file_url",
     "notes",
   ],
+  Past_Sales: ["month", "net_sales", "discounts", "cost_of_sarees", "sarees_sold", "notes"],
 };
 
 const ATTRIBUTE_SEED: { attribute_type: string; value: string }[] = [
