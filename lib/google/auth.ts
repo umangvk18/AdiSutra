@@ -1,5 +1,10 @@
 import "server-only";
-import { google } from "googleapis";
+// The small per-service packages, NOT the all-in-one "googleapis" package:
+// that one bundles every Google API (~200MB) and took ~3.4s just to load,
+// which every cold start on Vercel paid. These load in ~0.4s.
+import { sheets as sheetsApi } from "@googleapis/sheets";
+import { drive as driveApi } from "@googleapis/drive";
+import { OAuth2Client } from "google-auth-library";
 
 function getOAuth2Client() {
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -12,7 +17,7 @@ function getOAuth2Client() {
     );
   }
 
-  const client = new google.auth.OAuth2(clientId, clientSecret);
+  const client = new OAuth2Client(clientId, clientSecret);
   client.setCredentials({ refresh_token: refreshToken });
   return client;
 }
@@ -32,19 +37,19 @@ export async function getGoogleAccessToken(): Promise<string> {
   return token;
 }
 
-let sheets: ReturnType<typeof google.sheets> | undefined;
-let drive: ReturnType<typeof google.drive> | undefined;
+let sheets: ReturnType<typeof sheetsApi> | undefined;
+let drive: ReturnType<typeof driveApi> | undefined;
 
 export function getSheetsClient() {
   if (!sheets) {
-    sheets = google.sheets({ version: "v4", auth: getSharedAuth() });
+    sheets = sheetsApi({ version: "v4", auth: getSharedAuth() });
   }
   return sheets;
 }
 
 export function getDriveClient() {
   if (!drive) {
-    drive = google.drive({ version: "v3", auth: getSharedAuth() });
+    drive = driveApi({ version: "v3", auth: getSharedAuth() });
   }
   return drive;
 }
