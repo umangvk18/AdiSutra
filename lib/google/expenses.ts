@@ -1,6 +1,7 @@
 import "server-only";
 import { readSheet, appendRowsWithGeneratedIds, updateRowByKey } from "./sheets";
 import { SHEET } from "./config";
+import { normalizeSheetDate } from "../sheetDate";
 import { EXPENSE_CATEGORIES, type Expense, type ExpenseCategory } from "../types";
 
 export type { Expense, ExpenseCategory };
@@ -13,7 +14,7 @@ function parseExpense(row: Record<string, string>): Expense {
   const bill_number = row.bill_number ?? "";
   return {
     expense_id: row.expense_id,
-    date: row.date,
+    date: normalizeSheetDate(row.date),
     name: row.name,
     amount: Number(row.amount) || 0,
     notes: row.notes ?? "",

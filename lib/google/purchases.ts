@@ -1,6 +1,7 @@
 import "server-only";
 import { readSheet, appendRowWithGeneratedId, updateRowsByKey, withFreshReads } from "./sheets";
 import { SHEET } from "./config";
+import { normalizeSheetDate } from "../sheetDate";
 import { listInventory } from "./inventory";
 import type { Purchase, PurchaseSummary, PurchaseDetail, Saree } from "../types";
 
@@ -9,7 +10,7 @@ export type { Purchase, PurchaseSummary, PurchaseDetail };
 function parsePurchase(row: Record<string, string>): Purchase {
   return {
     purchase_id: row.purchase_id,
-    date: row.date,
+    date: normalizeSheetDate(row.date),
     vendor: row.vendor,
     region: row.region,
     vendor_bill_no: row.vendor_bill_no ?? "",

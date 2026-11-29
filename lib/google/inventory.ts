@@ -1,6 +1,7 @@
 import "server-only";
 import { readSheet, appendRowWithGeneratedId, updateRowByKey, withFreshReads } from "./sheets";
 import { SHEET } from "./config";
+import { normalizeSheetDate } from "../sheetDate";
 import type { Saree, SareeStatus } from "../types";
 
 export type { Saree, SareeStatus };
@@ -16,9 +17,9 @@ function parseSaree(row: Record<string, string>): Saree {
     color: row.color,
     cost_price: Number(row.cost_price) || 0,
     selling_price: Number(row.selling_price) || 0,
-    date_received: row.date_received,
+    date_received: normalizeSheetDate(row.date_received),
     status: row.status === "Sold" ? "Sold" : "In Stock",
-    date_sold: row.date_sold,
+    date_sold: normalizeSheetDate(row.date_sold),
     bill_number: row.bill_number,
     purchase_id: row.purchase_id ?? "",
   };

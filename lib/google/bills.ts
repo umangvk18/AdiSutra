@@ -7,6 +7,7 @@ import {
   withFreshReads,
 } from "./sheets";
 import { SHEET } from "./config";
+import { normalizeSheetDate } from "../sheetDate";
 import { listInventory, getAverageInventoryDays, ConflictError } from "./inventory";
 import { getCustomerById, listCustomers } from "./customers";
 import { getMonthExpenseTotal, getExpensesForBill, createExpenses } from "./expenses";
@@ -30,7 +31,7 @@ function parseBill(row: Record<string, string>): Bill {
   return {
     bill_number: row.bill_number,
     customer_id: row.customer_id,
-    date: row.date,
+    date: normalizeSheetDate(row.date),
     subtotal: Number(row.subtotal) || 0,
     discount: Number(row.discount) || 0,
     total_amount: Number(row.total_amount) || 0,
